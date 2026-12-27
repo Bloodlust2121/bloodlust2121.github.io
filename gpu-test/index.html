@@ -1,22 +1,44 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pokémon World — GPU Test</title>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Pokémon World — Fernwood benchmark</title>
 <style>
-html,body{margin:0;background:#0b1220;color:#fff;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
-.wrap{max-width:640px;margin:0 auto;padding:28px 18px 40px}
-h1{font-size:27px;margin:0 0 6px}
-p{font-size:16px;line-height:1.45;opacity:.9}
-a.btn{display:block;border-radius:14px;padding:20px 18px;margin:18px 0;text-decoration:none;color:#fff;border:3px solid}
-a.btn .t{font-size:24px;font-weight:800;display:block}
-a.btn .d{font-size:15px;opacity:.9;display:block;margin-top:4px}
-a.canvas{background:#14406b;border-color:#4da3ff}
-a.pixi{background:#4b2166;border-color:#c07dff}
-.fine{font-size:13px;opacity:.65;margin-top:26px}
-</style></head>
-<body><div class="wrap">
-<h1>Pokémon World — GPU Test</h1>
-<p>Two pages, the <b>same Fernwood forest scene</b> drawn two different ways. Open one, read the big <b>FPS</b> number at the top, let it run for 20–30 seconds, then open the other and compare.</p>
-<a class="btn canvas" href="canvas/"><span class="t">CANVAS 2D — current renderer</span><span class="d">How the game draws today.</span></a>
-<a class="btn pixi" href="pixi/"><span class="t">GPU — PixiJS / WebGL</span><span class="d">The new GPU renderer test.</span></a>
-<p class="fine">Standalone test scene — no sign-in, and nothing here can read or touch your save.</p>
-</div></body></html>
+  body { font: 15px/1.55 system-ui, sans-serif; margin: 0; background: #10151c; color: #dfe7ee;
+         display: grid; place-items: center; min-height: 100vh; }
+  main { max-width: 560px; padding: 28px 22px; }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  p { color: #aeb9c4; margin: 8px 0; }
+  a.btn { display: block; margin: 14px 0; padding: 16px 18px; border-radius: 12px;
+          text-decoration: none; color: #eaf3ff; background: #1d3a5f; border: 1px solid #3f6ea6; }
+  a.btn.gpu { background: #3a2358; border-color: #6d4fa3; }
+  a.btn b { font-size: 17px; }
+  a.btn span { display: block; color: #b9c9dd; font-size: 13px; margin-top: 3px; }
+  .note { font-size: 13px; color: #8d99a6; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Fernwood Forest — renderer benchmark</h1>
+  <p>Both pages show the <b>same actual game scene</b>: Fernwood Forest (V4),
+     player at the pond path, tile 28,12 — moonlight, lantern light, animated
+     grass, falling leaves, water and the companion orb.</p>
+
+  <a class="btn" href="./canvas/"><b>Canvas 2D — the real game</b>
+    <span>The actual Pokémon World renderer and scene, synthetic save,
+    production connections disabled. It auto-loads and walks on its own;
+    the real controls work too.</span></a>
+
+  <a class="btn gpu" href="./pixi/"><b>GPU — PixiJS / WebGL</b>
+    <span>The same scene composited on the GPU: the game's own rendered
+    frame with its dynamic systems (leaves, motes, water glints, lantern
+    flicker) re-run in WebGL.</span></a>
+
+  <p class="note">Each page carries a small FPS pill (bottom-left, tap to
+     collapse). <b>FPS</b> is the current rate, <b>avg</b> is the average since
+     the scene started — loading time is measured and shown separately, never
+     averaged in. Let each run for 30+ seconds and compare the averages.</p>
+</main>
+</body>
+</html>
