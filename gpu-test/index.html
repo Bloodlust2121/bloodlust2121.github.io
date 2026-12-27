@@ -1,0 +1,22 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pokémon World — GPU Test</title>
+<style>
+html,body{margin:0;background:#0b1220;color:#fff;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+.wrap{max-width:640px;margin:0 auto;padding:28px 18px 40px}
+h1{font-size:27px;margin:0 0 6px}
+p{font-size:16px;line-height:1.45;opacity:.9}
+a.btn{display:block;border-radius:14px;padding:20px 18px;margin:18px 0;text-decoration:none;color:#fff;border:3px solid}
+a.btn .t{font-size:24px;font-weight:800;display:block}
+a.btn .d{font-size:15px;opacity:.9;display:block;margin-top:4px}
+a.canvas{background:#14406b;border-color:#4da3ff}
+a.pixi{background:#4b2166;border-color:#c07dff}
+.fine{font-size:13px;opacity:.65;margin-top:26px}
+</style></head>
+<body><div class="wrap">
+<h1>Pokémon World — GPU Test</h1>
+<p>Two pages, the <b>same Fernwood forest scene</b> drawn two different ways. Open one, read the big <b>FPS</b> number at the top, let it run for 20–30 seconds, then open the other and compare.</p>
+<a class="btn canvas" href="canvas/"><span class="t">CANVAS 2D — current renderer</span><span class="d">How the game draws today.</span></a>
+<a class="btn pixi" href="pixi/"><span class="t">GPU — PixiJS / WebGL</span><span class="d">The new GPU renderer test.</span></a>
+<p class="fine">Standalone test scene — no sign-in, and nothing here can read or touch your save.</p>
+</div></body></html>
