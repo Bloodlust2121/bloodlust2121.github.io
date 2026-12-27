@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Pokémon World — Fernwood benchmark</title>
+<title>Pokémon World — Fernwood benchmark v3</title>
 <style>
   body { font: 15px/1.55 system-ui, sans-serif; margin: 0; background: #10151c; color: #dfe7ee;
          display: grid; place-items: center; min-height: 100vh; }
@@ -20,25 +20,27 @@
 </head>
 <body>
 <main>
-  <h1>Fernwood Forest — renderer benchmark</h1>
-  <p>Both pages show the <b>same actual game scene</b>: Fernwood Forest (V4),
+  <h1>Fernwood Forest — renderer benchmark v3</h1>
+  <p>Both pages run the <b>same actual game scene</b>: Fernwood Forest (V4),
      player at the pond path, tile 28,12 — moonlight, lantern light, animated
-     grass, falling leaves, water and the companion orb.</p>
+     grass, falling leaves, water and the companion orb. Both auto-walk the
+     same loop; the real controls work on both.</p>
 
   <a class="btn" href="./canvas/"><b>Canvas 2D — the real game</b>
     <span>The actual Pokémon World renderer and scene, synthetic save,
-    production connections disabled. It auto-loads and walks on its own;
-    the real controls work too.</span></a>
+    production connections disabled.</span></a>
 
-  <a class="btn gpu" href="./pixi/"><b>GPU — PixiJS / WebGL</b>
-    <span>The same scene composited on the GPU: the game's own rendered
-    frame with its dynamic systems (leaves, motes, water glints, lantern
-    flicker) re-run in WebGL.</span></a>
+  <a class="btn gpu" href="./pixi/"><b>GPU — PixiJS / WebGL (live port)</b>
+    <span>The same scene rendered live on the GPU: the game's own data, art,
+    projection and terrain, with grass, water, figures, orb, lighting and
+    weather all running — no captured frame.</span></a>
 
   <p class="note">Each page carries a small FPS pill (bottom-left, tap to
      collapse). <b>FPS</b> is the current rate, <b>avg</b> is the average since
      the scene started — loading time is measured and shown separately, never
-     averaged in. Let each run for 30+ seconds and compare the averages.</p>
+     averaged in. Add <b>?scenario=move|grass|rain|crowd</b> for a timed
+     60-second test, or <b>?sustained=1</b> for the 10-minute sustained run
+     with an end-of-run summary.</p>
 </main>
 </body>
 </html>
