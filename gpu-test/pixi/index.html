@@ -1,36 +1,21 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
-<title>Pokémon World — Fernwood (GPU Pixi v3)</title>
-  <script type="module" crossorigin src="./assets/index-BzGG6StU.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-DcIRTvz5.css">
-</head>
-<body>
-<div id="app">
-  <div id="stage"></div>
-  <div id="hud-tl">
-    <div class="pixel-box chip"><span id="chip-map">FERNWOOD FOREST</span></div>
-    <div class="pixel-box chip"><span id="chip-clock">--:--</span> · <span id="chip-phase"></span> · <span id="chip-wx"></span></div>
-  </div>
-  <div id="hud-tr"><div class="pixel-box" id="minimap-box"><canvas id="minimap" width="88" height="72"></canvas><p id="minimap-name">FERNWOOD FOREST</p></div></div>
-  <div id="touch">
-    <div id="dpad">
-      <button class="pixel-btn dbtn" data-dir="up" aria-label="Up">▲</button>
-      <div class="drow">
-        <button class="pixel-btn dbtn" data-dir="left" aria-label="Left">◀</button>
-        <button class="pixel-btn dbtn" data-dir="down" aria-label="Down">▼</button>
-        <button class="pixel-btn dbtn" data-dir="right" aria-label="Right">▶</button>
-      </div>
-    </div>
-    <div id="abtns">
-      <button class="pixel-btn abtn" id="btn-b">B</button>
-      <button class="pixel-btn abtn" id="btn-a">A</button>
-    </div>
-  </div>
-  <div id="loading">LOADING FERNWOOD…</div>
-</div>
-<script src="./bench-fps.js?renderer=GPU%20PIXI&mode=scene"></script>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="color-scheme" content="light dark" />
+    <!-- Empty inline icon: stops the browser fetching /favicon.ico, which
+         lives outside the space's routes and fails auth. -->
+    <link rel="icon" href="data:," />
+    <title>Pokémon World — GPU · Pixi bench</title>
+    <script src="./bench-boot.js"></script>
+    <script type="module" crossorigin src="./assets/index-BLO_BSqe.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-scsmN3Pj.css">
+  </head>
+  <body>
+    <div
+      data-generated-space-root=""
+    ></div>
+      <script src="./bench-fps.js"></script>
+  </body>
 </html>
