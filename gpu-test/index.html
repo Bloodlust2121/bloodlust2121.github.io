@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Pokémon World — Fernwood benchmark v4</title>
+<title>Pokémon World — Fernwood GPU test v5 · integrated build</title>
 <style>
   body { font: 15px/1.55 system-ui, sans-serif; margin: 0; background: #10151c; color: #dfe7ee;
          display: grid; place-items: center; min-height: 100vh; }
@@ -16,32 +16,40 @@
   a.btn b { font-size: 17px; }
   a.btn span { display: block; color: #b9c9dd; font-size: 13px; margin-top: 3px; }
   .note { font-size: 13px; color: #8d99a6; }
+  code { color: #9fd0a8; }
 </style>
 </head>
 <body>
 <main>
-  <h1>Fernwood Forest — renderer benchmark v4</h1>
-  <p>Both pages run the <b>same actual game scene</b>: Fernwood Forest (V4),
-     player at the pond path, tile 28,12 — moonlight, lantern light, animated
-     grass, falling leaves, water and the companion orb. Both auto-walk the
-     same loop; the real controls work on both.</p>
+  <h1>Fernwood Forest — GPU test v5 (integrated build)</h1>
+  <p>Both pages are the <b>same game build</b> (<code id="bid">build stamp loading…</code>) —
+     one game, two world renderers. The only difference between the pages is the
+     developer renderer setting each one pins. Same save (synthetic BENCH save,
+     Fernwood 28,12), same HUD, same controls, same clock; production connections
+     are disabled in the bundle. You can also flip renderers live from the
+     START menu (RENDERER entry) on either page.</p>
 
-  <a class="btn" href="./canvas/"><b>Canvas 2D — the real game</b>
-    <span>The actual Pokémon World renderer and scene, synthetic save,
-    production connections disabled.</span></a>
+  <a class="btn" href="./canvas/"><b>Canvas 2D — production renderer</b>
+    <span>The party55 Canvas world renderer inside the integrated game.</span></a>
 
-  <a class="btn gpu" href="./pixi/"><b>GPU — PixiJS / WebGL (live port)</b>
-    <span>The same scene rendered live on the GPU at full production quality:
-    the game's own painters for water, the boardwalk and lighting, the
-    parallax backdrop, foreground canopy and tilt-shift depth of field —
-    no captured frame, no quality traded for speed.</span></a>
+  <a class="btn gpu" href="./pixi/"><b>GPU — PixiJS / WebGL (integrated)</b>
+    <span>The same game with the Fernwood world drawn by the corrected Pixi
+    renderer: production camera, production orb, crisp nearest-neighbour
+    figures, V4 atmosphere.</span></a>
 
-  <p class="note">Each page carries a small FPS pill (bottom-left, tap to
-     collapse). <b>FPS</b> is the current rate, <b>avg</b> is the average since
-     the scene started — loading time is measured and shown separately, never
-     averaged in. Add <b>?scenario=move|grass|rain|crowd</b> for a timed
-     60-second test, or <b>?sustained=1</b> for the 10-minute sustained run
-     with an end-of-run summary.</p>
+  <p class="note">The FPS pill (bottom-centre) is the corrected v4 counter:
+     current FPS is a trailing 1-second visible-time window, averages exclude
+     hidden/suspended time, and game draws are counted separately from browser
+     callbacks. For a 60-second foreground walk: open a page, tap
+     CONTINUE · SLOT 1, walk for a minute, then read the pill. Add
+     <b>?freeze=&lt;minutes&gt;&amp;frame=&lt;ms&gt;</b> to pin clock and
+     animation for still captures.</p>
 </main>
+<script>
+  fetch("./canvas/build.json").then(r => r.json()).then(b => {
+    document.getElementById("bid").textContent = b.buildId;
+    document.title = "Pokémon World — Fernwood GPU test v5 · " + b.buildId;
+  }).catch(() => {});
+</script>
 </body>
 </html>
