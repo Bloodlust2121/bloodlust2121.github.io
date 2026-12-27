@@ -1,0 +1,201 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>GPU Test · GPU — PixiJS / WebGL</title>
+<style>
+html,body{margin:0;background:#000}
+canvas{display:block;width:100vw;height:auto}
+#hud{color:#fff;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;padding:14px 16px 12px;border-bottom:5px solid}
+#hud .lab{font-size:29px;font-weight:800;letter-spacing:.4px;line-height:1.15}
+#hud .sub{font-size:15px;opacity:.88;margin-top:2px}
+#hud .fpsrow{display:flex;align-items:baseline;gap:10px;margin-top:4px}
+#hud .fps{font-size:78px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+#hud .fpsunit{font-size:24px;font-weight:700;opacity:.9}
+#hud .avg{font-size:15px;opacity:.88}
+#hud .nav{margin-top:10px}
+#hud .nav a{color:#ffd76a;font-weight:700;font-size:17px;text-decoration:none;border:2px solid #ffd76a;border-radius:10px;padding:9px 13px;display:inline-block;margin:2px 6px 2px 0;background:rgba(0,0,0,.25)}
+#hud .fine{font-size:12px;opacity:.65;margin-top:9px}
+canvas{width:100vw !important;height:auto !important}</style>
+<script type="importmap">{ "imports": { "pixi.js": "../pixi.min.mjs" } }</script>
+</head>
+<body>
+<div id="hud" style="background:#4b2166;border-color:#c07dff">
+  <div class="lab">GPU &mdash; PIXIJS / WEBGL</div>
+  <div class="sub">The new GPU renderer test (PixiJS on WebGL).</div>
+  <div class="fpsrow"><span class="fps" id="fps">&ndash;</span><span class="fpsunit">FPS</span></div>
+  <div class="avg">average <span id="avg">&ndash;</span> FPS &middot; running <span id="secs">0</span>s &middot; same Fernwood scene as the other test</div>
+  <div class="nav"><a href="../canvas/">Open the Canvas 2D version &rarr;</a><a href="../">Test menu</a></div>
+  <div class="fine">Pok&eacute;mon World GPU test &mdash; standalone scene. No sign-in, nothing here touches your save.</div>
+</div>
+<script type="module">
+import { Application, Assets, Texture, Rectangle, Sprite, Container, Graphics, RenderTexture } from "pixi.js";
+import { W, H, buildScene, windAngle, leafPos, bobY } from "../scene.mjs";
+
+// Frame-time probe (same as the game benchmark).
+window.__frames = []; window.__longtasks = 0;
+try { new PerformanceObserver((l) => { window.__longtasks += l.getEntries().length; }).observe({ entryTypes: ["longtask"] }); } catch (e) {}
+let last = performance.now();
+(function probe(t) { window.__frames.push(t - last); last = t; requestAnimationFrame(probe); })(performance.now());
+
+const scene = buildScene();
+const app = new Application();
+await app.init({ width: W, height: H, background: 0x06120e, antialias: false, preference: "webgl" });
+document.body.appendChild(app.canvas);
+window.__backend = app.renderer.type === 1 ? "webgl" : String(app.renderer.type);
+
+const [atlasBase, grassBase, detailsBase, mossBase, shaftBase, peopleBase, atlas, grassA, detailsA] = await Promise.all([
+  Assets.load("../assets/fernwood.png"), Assets.load("../assets/fernwood-grass.png"), Assets.load("../assets/fernwood-details.png"),
+  Assets.load("../assets/fernwood-moss.png"), Assets.load("../assets/moon-shaft.png"), Assets.load("../assets/hero-boy.webp").catch(() => null),
+  fetch("../assets/fernwood.json").then((r) => r.json()),
+  fetch("../assets/fernwood-grass.json").then((r) => r.json()),
+  fetch("../assets/fernwood-details.json").then((r) => r.json()),
+]);
+const tex = (base, a, name) => {
+  const f = a.frames[name].frame;
+  return new Texture({ source: base.source, frame: new Rectangle(f.x, f.y, f.w, f.h) });
+};
+
+// ---- Bake the static ground once into a RenderTexture (the GPU-path
+// equivalent of the game's cached ground chunk).
+const groundC = new Container();
+for (let y = 0; y < H; y += 256) for (let x = 0; x < W; x += 256) {
+  const s = new Sprite(mossBase); s.position.set(x, y); s.width = 256; s.height = 256; groundC.addChild(s);
+}
+const pathG = new Graphics();
+pathG.ellipse(830, 620, 330, 90).fill({ color: 0x7a5a34, alpha: 0.85 });
+pathG.ellipse(830, 620, 240, 58).fill({ color: 0x604628, alpha: 0.8 });
+pathG.rotation = 0.2;
+groundC.addChild(pathG);
+for (const cl of scene.grass) {
+  const s = new Sprite(tex(grassBase, grassA, cl.frame));
+  s.anchor.set(0.5, 1); s.position.set(cl.x, cl.y + 4); s.width = 28; s.height = 34;
+  groundC.addChild(s);
+}
+const groundTex = RenderTexture.create({ width: W, height: H });
+app.renderer.render({ container: groundC, target: groundTex });
+app.stage.addChild(new Sprite(groundTex));
+
+// Soft radial texture for pools / lantern / orb.
+function radialTexture(rgbaInner, rgbaOuter) {
+  const c = document.createElement("canvas"); c.width = c.height = 128;
+  const g = c.getContext("2d");
+  const grd = g.createRadialGradient(64, 64, 4, 64, 64, 64);
+  grd.addColorStop(0, rgbaInner); grd.addColorStop(1, rgbaOuter);
+  g.fillStyle = grd; g.fillRect(0, 0, 128, 128);
+  return Texture.from(c);
+}
+const poolTex = radialTexture("rgba(157,210,240,0.28)", "rgba(157,210,240,0)");
+const lanternTex = radialTexture("rgba(255,190,110,0.34)", "rgba(255,190,110,0)");
+const orbTex = radialTexture("rgba(200,235,255,0.95)", "rgba(120,180,230,0)");
+
+// Moonlight shafts + pools (additive).
+for (const sh of scene.shafts) {
+  const s = new Sprite(shaftBase);
+  s.anchor.set(0.5, 0);
+  s.position.set(sh.x, sh.y);
+  s.width = sh.w; s.height = Math.hypot(sh.dx, sh.drop);
+  s.rotation = -Math.atan2(sh.dx, sh.drop);
+  s.alpha = sh.a; s.blendMode = "add";
+  app.stage.addChild(s);
+  const pool = new Sprite(poolTex);
+  pool.anchor.set(0.5); pool.position.set(sh.x + sh.dx, sh.y + sh.drop);
+  pool.width = sh.w * 1.6; pool.height = sh.w * 0.6; pool.blendMode = "add";
+  app.stage.addChild(pool);
+}
+
+// Depth-sorted drawables (trees + actors), zIndex by ground contact.
+const world = new Container();
+world.sortableChildren = true;
+app.stage.addChild(world);
+const actorSprites = [];
+for (const tr of scene.trees) {
+  const s = new Sprite(tex(atlasBase, atlas, tr.kind));
+  const f = atlas.frames[tr.kind].frame;
+  s.width = f.w * tr.s; s.height = f.h * tr.s;
+  s.anchor.set(0.5, 1); s.position.set(tr.x, tr.y); s.zIndex = tr.y;
+  world.addChild(s);
+}
+scene.actors.forEach((a, i) => {
+  if (peopleBase) {
+    const s = new Sprite(peopleBase);
+    s.width = 34; s.height = 64; s.anchor.set(0.5, 1);
+    s.position.set(a.x, a.y); s.zIndex = a.y;
+    world.addChild(s); actorSprites.push({ s, a });
+  }
+  if (i === 0) {
+    const orb = new Sprite(orbTex);
+    orb.anchor.set(0.5); orb.width = 40; orb.height = 40;
+    orb.position.set(a.x + 44, a.y - 30); orb.zIndex = a.y + 1;
+    world.addChild(orb); actorSprites.push({ s: orb, a, orb: true });
+  }
+});
+
+// Foreground grass (per-frame wind) — one batched container, one texture.
+const grassC = new Container();
+app.stage.addChild(grassC);
+const grassSprites = scene.grass.map((cl) => {
+  const s = new Sprite(tex(grassBase, grassA, cl.frame));
+  s.anchor.set(0.5, 1); s.position.set(cl.x, cl.y);
+  s.width = 26 * cl.s; s.height = 32 * cl.s;
+  grassC.addChild(s);
+  return { s, cl };
+});
+
+// Falling leaves.
+const leafC = new Container();
+app.stage.addChild(leafC);
+const leafSprites = scene.leaves.map((lf) => {
+  const s = new Sprite(tex(detailsBase, detailsA, lf.kind));
+  const f = detailsA.frames[lf.kind].frame;
+  s.anchor.set(0.5); s.width = 26 * lf.s; s.height = 26 * lf.s * (f.h / f.w);
+  leafC.addChild(s);
+  return { s, lf };
+});
+
+// Night grade (multiply) + lantern glow (add) as fullscreen sprites.
+{
+  const c = document.createElement("canvas"); c.width = 4; c.height = 256;
+  const g = c.getContext("2d");
+  const grd = g.createLinearGradient(0, 0, 0, 256);
+  grd.addColorStop(0, "rgb(120,140,190)"); grd.addColorStop(1, "rgb(90,110,160)");
+  g.fillStyle = grd; g.fillRect(0, 0, 4, 256);
+  const grade = new Sprite(Texture.from(c));
+  grade.width = W; grade.height = H; grade.blendMode = "multiply";
+  app.stage.addChild(grade);
+  const lan = new Sprite(lanternTex);
+  lan.anchor.set(0.5); lan.position.set(800, 560); lan.width = 380; lan.height = 380; lan.blendMode = "add";
+  app.stage.addChild(lan);
+}
+
+app.ticker.add(() => {
+  const t = performance.now() / 1000;
+  for (const { s, cl } of grassSprites) s.rotation = windAngle(t, cl.phase);
+  for (const { s, lf } of leafSprites) {
+    const p = leafPos(lf, t);
+    s.position.set(p.x, p.y); s.rotation = p.rot;
+  }
+  for (const rec of actorSprites) {
+    if (rec.orb) rec.s.position.y = rec.a.y - 30 + bobY(t, 0.8);
+    else rec.s.position.y = rec.a.y + bobY(t, rec.a.bobPhase);
+  }
+  window.__ready = true;
+});
+</script>
+
+<script>
+(function () {
+  var frames = 0, total = 0, start = performance.now(), last = start, acc = 0;
+  var fpsEl = document.getElementById('fps'), avgEl = document.getElementById('avg'), secEl = document.getElementById('secs');
+  function loop(t) {
+    var d = t - last; last = t;
+    if (d > 0 && d < 1000) { acc += d; frames++; total++; }
+    if (acc >= 500) {
+      fpsEl.textContent = Math.round(frames * 1000 / acc);
+      avgEl.textContent = Math.round(total * 1000 / Math.max(1, t - start));
+      secEl.textContent = Math.round((t - start) / 1000);
+      frames = 0; acc = 0;
+    }
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body></html>
