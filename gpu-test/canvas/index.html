@@ -1,0 +1,167 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>GPU Test · Canvas 2D — current renderer</title>
+<style>
+html,body{margin:0;background:#000}
+canvas{display:block;width:100vw;height:auto}
+#hud{color:#fff;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;padding:14px 16px 12px;border-bottom:5px solid}
+#hud .lab{font-size:29px;font-weight:800;letter-spacing:.4px;line-height:1.15}
+#hud .sub{font-size:15px;opacity:.88;margin-top:2px}
+#hud .fpsrow{display:flex;align-items:baseline;gap:10px;margin-top:4px}
+#hud .fps{font-size:78px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+#hud .fpsunit{font-size:24px;font-weight:700;opacity:.9}
+#hud .avg{font-size:15px;opacity:.88}
+#hud .nav{margin-top:10px}
+#hud .nav a{color:#ffd76a;font-weight:700;font-size:17px;text-decoration:none;border:2px solid #ffd76a;border-radius:10px;padding:9px 13px;display:inline-block;margin:2px 6px 2px 0;background:rgba(0,0,0,.25)}
+#hud .fine{font-size:12px;opacity:.65;margin-top:9px}
+</style></head>
+<body>
+<div id="hud" style="background:#14406b;border-color:#4da3ff">
+  <div class="lab">CANVAS 2D &mdash; CURRENT RENDERER</div>
+  <div class="sub">This is how the game draws today (Canvas 2D).</div>
+  <div class="fpsrow"><span class="fps" id="fps">&ndash;</span><span class="fpsunit">FPS</span></div>
+  <div class="avg">average <span id="avg">&ndash;</span> FPS &middot; running <span id="secs">0</span>s &middot; same Fernwood scene as the other test</div>
+  <div class="nav"><a href="../pixi/">Open the GPU version &rarr;</a><a href="../">Test menu</a></div>
+  <div class="fine">Pok&eacute;mon World GPU test &mdash; standalone scene. No sign-in, nothing here touches your save.</div>
+</div>
+<canvas id="c" width="1600" height="1000"></canvas>
+<script type="module">
+import { W, H, TILE, buildScene, windAngle, leafPos, bobY } from "../scene.mjs";
+
+// Frame-time probe (same as the game benchmark).
+window.__frames = []; window.__longtasks = 0;
+try { new PerformanceObserver((l) => { window.__longtasks += l.getEntries().length; }).observe({ entryTypes: ["longtask"] }); } catch (e) {}
+let last = performance.now();
+(function probe(t) { window.__frames.push(t - last); last = t; requestAnimationFrame(probe); })(performance.now());
+
+const load = (src) => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+const [atlasImg, grassImg, detailsImg, mossImg, shaftImg, peopleImg, atlas, grassA, detailsA] = await Promise.all([
+  load("../assets/fernwood.png"), load("../assets/fernwood-grass.png"), load("../assets/fernwood-details.png"),
+  load("../assets/fernwood-moss.png"), load("../assets/moon-shaft.png"), load("../assets/hero-boy.webp").catch(() => null),
+  fetch("../assets/fernwood.json").then((r) => r.json()),
+  fetch("../assets/fernwood-grass.json").then((r) => r.json()),
+  fetch("../assets/fernwood-details.json").then((r) => r.json()),
+]);
+const F = (a, n) => a.frames[n].frame;
+const scene = buildScene();
+const ctx = document.getElementById("c").getContext("2d");
+
+// ---- Bake the static ground once (as the real game does): moss tiles,
+// a worn dirt path, and the background grass layer.
+const ground = document.createElement("canvas"); ground.width = W; ground.height = H;
+{
+  const g = ground.getContext("2d");
+  for (let y = 0; y < H; y += 256) for (let x = 0; x < W; x += 256) g.drawImage(mossImg, x, y, 256, 256);
+  g.fillStyle = "rgba(122,90,52,0.85)";
+  g.beginPath(); g.ellipse(830, 620, 330, 90, 0.2, 0, Math.PI * 2); g.fill();
+  g.fillStyle = "rgba(96,70,40,0.8)";
+  g.beginPath(); g.ellipse(830, 620, 240, 58, 0.2, 0, Math.PI * 2); g.fill();
+  // background grass (the part below the foreground tips)
+  for (const cl of scene.grass) {
+    const f = F(grassA, cl.frame);
+    g.drawImage(grassImg, f.x, f.y, f.w, f.h, cl.x - 14, cl.y - 30, 28, 34);
+  }
+}
+
+function drawShaft(sh) {
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  ctx.globalAlpha = sh.a;
+  const ang = Math.atan2(sh.dx, sh.drop);
+  ctx.translate(sh.x, sh.y);
+  ctx.rotate(-ang);
+  const len = Math.hypot(sh.dx, sh.drop);
+  ctx.drawImage(shaftImg, -sh.w / 2, 0, sh.w, len);
+  ctx.restore();
+  // pool
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  const grd = ctx.createRadialGradient(sh.x + sh.dx, sh.y + sh.drop, 8, sh.x + sh.dx, sh.y + sh.drop, sh.w * 0.8);
+  grd.addColorStop(0, "rgba(157,210,240,0.28)"); grd.addColorStop(1, "rgba(157,210,240,0)");
+  ctx.fillStyle = grd;
+  ctx.beginPath(); ctx.ellipse(sh.x + sh.dx, sh.y + sh.drop, sh.w * 0.8, sh.w * 0.3, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+function frame(now) {
+  const t = now / 1000;
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha = 1;
+  ctx.drawImage(ground, 0, 0);
+  for (const sh of scene.shafts) drawShaft(sh);
+  // Depth-sorted drawables: trees + actors by ground contact (y).
+  const drawables = [];
+  for (const tr of scene.trees) drawables.push({ y: tr.y, k: "tree", o: tr });
+  for (const a of scene.actors) drawables.push({ y: a.y, k: "actor", o: a });
+  drawables.sort((a, b) => a.y - b.y);
+  for (const d of drawables) {
+    if (d.k === "tree") {
+      const f = F(atlas, d.o.kind);
+      const w = f.w * d.o.s, h = f.h * d.o.s;
+      ctx.drawImage(atlasImg, f.x, f.y, f.w, f.h, d.o.x - w / 2, d.o.y - h, w, h);
+    } else {
+      const bob = bobY(t, d.o.bobPhase);
+      if (peopleImg) ctx.drawImage(peopleImg, d.o.x - 17, d.o.y - 64 + bob, 34, 64);
+      // companion orb: glowing circle beside the first actor
+      if (d.o === scene.actors[0]) {
+        const ox = d.o.x + 44, oy = d.o.y - 30 + bobY(t, 0.8);
+        const grd = ctx.createRadialGradient(ox, oy, 2, ox, oy, 17);
+        grd.addColorStop(0, "rgba(200,235,255,0.95)"); grd.addColorStop(0.6, "rgba(120,180,230,0.55)"); grd.addColorStop(1, "rgba(120,180,230,0)");
+        ctx.fillStyle = grd; ctx.beginPath(); ctx.arc(ox, oy, 17, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+  }
+  // Foreground grass tips with wind (the per-frame overlay).
+  for (const cl of scene.grass) {
+    const f = F(grassA, cl.frame);
+    ctx.save();
+    ctx.translate(cl.x, cl.y);
+    ctx.rotate(windAngle(t, cl.phase));
+    ctx.drawImage(grassImg, f.x, f.y, f.w, f.h, -13, -30 * cl.s, 26 * cl.s, 32 * cl.s);
+    ctx.restore();
+  }
+  // Falling leaves.
+  for (const lf of scene.leaves) {
+    const f = F(detailsA, lf.kind);
+    const p = leafPos(lf, t);
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.rot);
+    const s = 26 * lf.s;
+    ctx.drawImage(detailsImg, f.x, f.y, f.w, f.h, -s / 2, -s / 2, s, s * (f.h / f.w));
+    ctx.restore();
+  }
+  // Night grade + lantern glow (full-screen passes, as the game does).
+  ctx.globalCompositeOperation = "multiply";
+  const night = ctx.createLinearGradient(0, 0, 0, H);
+  night.addColorStop(0, "rgba(120,140,190,1)"); night.addColorStop(1, "rgba(90,110,160,1)");
+  ctx.fillStyle = night; ctx.fillRect(0, 0, W, H);
+  ctx.globalCompositeOperation = "lighter";
+  const lan = ctx.createRadialGradient(800, 560, 10, 800, 560, 190);
+  lan.addColorStop(0, "rgba(255,190,110,0.34)"); lan.addColorStop(1, "rgba(255,190,110,0)");
+  ctx.fillStyle = lan; ctx.fillRect(0, 0, W, H);
+  ctx.globalCompositeOperation = "source-over";
+  window.__ready = true;
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+
+<script>
+(function () {
+  var frames = 0, total = 0, start = performance.now(), last = start, acc = 0;
+  var fpsEl = document.getElementById('fps'), avgEl = document.getElementById('avg'), secEl = document.getElementById('secs');
+  function loop(t) {
+    var d = t - last; last = t;
+    if (d > 0 && d < 1000) { acc += d; frames++; total++; }
+    if (acc >= 500) {
+      fpsEl.textContent = Math.round(frames * 1000 / acc);
+      avgEl.textContent = Math.round(total * 1000 / Math.max(1, t - start));
+      secEl.textContent = Math.round((t - start) / 1000);
+      frames = 0; acc = 0;
+    }
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body></html>
