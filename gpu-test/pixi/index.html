@@ -3,27 +3,34 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
-<title>Pokémon World — GPU benchmark (PixiJS/WebGL)</title>
-<style>
-  html, body { margin: 0; padding: 0; height: 100%; background: #ccd1da; overflow: hidden; }
-  #frame {
-    position: fixed; left: 16px; right: 16px; top: 20px; bottom: 64px;
-    border-radius: 16px; overflow: hidden; background: #0a1410;
-    box-shadow: 0 2px 18px rgba(20, 30, 40, .35);
-  }
-  #frame canvas { display: block; }
-  #nogl {
-    position: fixed; inset: 0; display: none; place-items: center;
-    font: 14px/1.5 system-ui, sans-serif; color: #26303a; text-align: center; padding: 24px;
-  }
-  @media (max-width: 700px) { #frame { left: 6px; right: 6px; top: 6px; bottom: 44px; border-radius: 10px; } }
-</style>
-<script type="importmap">{ "imports": { "pixi.js": "./pixi.min.mjs" } }</script>
+<title>Pokémon World — Fernwood (GPU Pixi v3)</title>
+  <script type="module" crossorigin src="./assets/index-BQEYkhOe.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-DcIRTvz5.css">
 </head>
 <body>
-<div id="frame"></div>
-<div id="nogl"><p>WebGL is not available in this browser,<br />so the GPU benchmark cannot run here.</p></div>
-<script type="module" src="./pixi-main.mjs"></script>
+<div id="app">
+  <div id="stage"></div>
+  <div id="hud-tl">
+    <div class="pixel-box chip"><span id="chip-map">FERNWOOD FOREST</span></div>
+    <div class="pixel-box chip"><span id="chip-clock">--:--</span> · <span id="chip-phase"></span> · <span id="chip-wx"></span></div>
+  </div>
+  <div id="hud-tr"><div class="pixel-box" id="minimap-box"><canvas id="minimap" width="88" height="72"></canvas><p id="minimap-name">FERNWOOD FOREST</p></div></div>
+  <div id="touch">
+    <div id="dpad">
+      <button class="pixel-btn dbtn" data-dir="up" aria-label="Up">▲</button>
+      <div class="drow">
+        <button class="pixel-btn dbtn" data-dir="left" aria-label="Left">◀</button>
+        <button class="pixel-btn dbtn" data-dir="down" aria-label="Down">▼</button>
+        <button class="pixel-btn dbtn" data-dir="right" aria-label="Right">▶</button>
+      </div>
+    </div>
+    <div id="abtns">
+      <button class="pixel-btn abtn" id="btn-b">B</button>
+      <button class="pixel-btn abtn" id="btn-a">A</button>
+    </div>
+  </div>
+  <div id="loading">LOADING FERNWOOD…</div>
+</div>
 <script src="./bench-fps.js?renderer=GPU%20PIXI&mode=scene"></script>
 </body>
 </html>
