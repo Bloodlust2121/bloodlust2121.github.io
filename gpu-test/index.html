@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Pokémon World — Fernwood GPU test v5 · integrated build</title>
+<title>Pokémon World — Fernwood GPU test v6 · atmospheric parity + profiled build</title>
 <style>
   body { font: 15px/1.55 system-ui, sans-serif; margin: 0; background: #10151c; color: #dfe7ee;
          display: grid; place-items: center; min-height: 100vh; }
@@ -21,7 +21,7 @@
 </head>
 <body>
 <main>
-  <h1>Fernwood Forest — GPU test v5 (integrated build)</h1>
+  <h1>Fernwood Forest — GPU test v6 (atmospheric parity + profiled build)</h1>
   <p>Both pages are the <b>same game build</b> (<code id="bid">build stamp loading…</code>) —
      one game, two world renderers. The only difference between the pages is the
      developer renderer setting each one pins. Same save (synthetic BENCH save,
@@ -33,9 +33,9 @@
     <span>The party55 Canvas world renderer inside the integrated game.</span></a>
 
   <a class="btn gpu" href="./pixi/"><b>GPU — PixiJS / WebGL (integrated)</b>
-    <span>The same game with the Fernwood world drawn by the corrected Pixi
-    renderer: production camera, production orb, crisp nearest-neighbour
-    figures, V4 atmosphere.</span></a>
+    <span>The same game with the Fernwood world drawn by the v6 Pixi renderer: production camera, production orb, crisp nearest-neighbour
+    figures, and the full production atmosphere (baked lightmap, sun washes,
+    cloud shadows, ground + far fog, rain tint) restored pass for pass.</span></a>
 
   <p class="note">The FPS pill (bottom-centre) is the corrected v4 counter:
      current FPS is a trailing 1-second visible-time window, averages exclude
