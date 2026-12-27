@@ -1,0 +1,15 @@
+{
+  "buildId": "pw-0.3.0-20261227-4282c77d",
+  "version": "0.3.0",
+  "builtAt": "2026-12-27T09:28:48.400Z",
+  "rendererCanvas": "canvas-party55",
+  "rendererPixi": "fernwood-pixi-v5",
+  "sourceHashes": {
+    "Overworld.tsx": "4361ce518131",
+    "pixi/fernwoodPixi.ts": "59b60b849ed5",
+    "pixi/PixiOverworld.tsx": "977a5cf4813e",
+    "App.tsx": "4e67929499aa",
+    "clock.ts": "d4da9daeee1b",
+    "rendererMode.ts": "94fa6bc99831"
+  }
+}
