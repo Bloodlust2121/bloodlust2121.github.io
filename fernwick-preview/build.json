@@ -1,0 +1,23 @@
+{
+  "buildId": "pw-full-1.0.0-20261227-23524254",
+  "version": "1.0.0",
+  "builtAt": "2026-12-27T22:50:00.316Z",
+  "flavor": "private-full-game",
+  "baseRevision": "party55 production source via clients-v7 integrated tree (pw-0.5.0-20261227-dd9a4d60)",
+  "rendererCanvas": "canvas-party55",
+  "rendererPixi": "fernwood-pixi-v7",
+  "sourceHashes": {
+    "world.ts": "d730c57aba60",
+    "game.ts": "d7742e93e7c6",
+    "App.tsx": "fabefb2dd62f",
+    "Overworld.tsx": "4361ce518131",
+    "pixi/fernwoodPixi.ts": "56cc5ea3dc31",
+    "pixi/PixiOverworld.tsx": "977a5cf4813e",
+    "explorer.ts": "811ef1e9e600",
+    "explorerSeed.ts": "0c8f30e2464c",
+    "env.ts": "b4e33b5a45b3",
+    "api.ts": "201ed6c41d1f",
+    "rendererMode.ts": "8499bf855786",
+    "clock.ts": "d4da9daeee1b"
+  }
+}
