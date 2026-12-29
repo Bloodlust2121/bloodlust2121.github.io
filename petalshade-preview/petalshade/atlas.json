@@ -1,0 +1,351 @@
+{
+  "format": "Petalshade 1",
+  "frames": {
+    "lab": {
+      "file": "village.webp",
+      "x": 21,
+      "y": 3,
+      "w": 724,
+      "h": 335,
+      "door": 0.50414,
+      "foot": 0.99701
+    },
+    "home": {
+      "file": "village.webp",
+      "x": 782,
+      "y": 6,
+      "w": 736,
+      "h": 332,
+      "door": 0.50136,
+      "foot": 0.99699
+    },
+    "rosa": {
+      "file": "village.webp",
+      "x": 21,
+      "y": 344,
+      "w": 715,
+      "h": 326,
+      "door": 0.51049,
+      "foot": 0.99387
+    },
+    "cottage": {
+      "file": "village.webp",
+      "x": 784,
+      "y": 353,
+      "w": 733,
+      "h": 317,
+      "door": 0.42565,
+      "foot": 0.99369
+    },
+    "hall": {
+      "file": "village.webp",
+      "x": 9,
+      "y": 674,
+      "w": 753,
+      "h": 340,
+      "door": 0.50199,
+      "foot": 0.98824
+    },
+    "stable": {
+      "file": "village.webp",
+      "x": 782,
+      "y": 690,
+      "w": 738,
+      "h": 323,
+      "door": 0.49864,
+      "foot": 0.99071
+    },
+    "cherry": {
+      "file": "spring.webp",
+      "x": 8,
+      "y": 17,
+      "w": 312,
+      "h": 262
+    },
+    "pear": {
+      "file": "spring.webp",
+      "x": 341,
+      "y": 14,
+      "w": 272,
+      "h": 266
+    },
+    "apple": {
+      "file": "spring.webp",
+      "x": 631,
+      "y": 14,
+      "w": 289,
+      "h": 267
+    },
+    "willow": {
+      "file": "spring.webp",
+      "x": 943,
+      "y": 7,
+      "w": 303,
+      "h": 279
+    },
+    "fountain": {
+      "file": "spring.webp",
+      "x": 20,
+      "y": 318,
+      "w": 294,
+      "h": 292
+    },
+    "mail": {
+      "file": "spring.webp",
+      "x": 414,
+      "y": 316,
+      "w": 132,
+      "h": 298
+    },
+    "lamp": {
+      "file": "spring.webp",
+      "x": 686,
+      "y": 304,
+      "w": 192,
+      "h": 315
+    },
+    "sign": {
+      "file": "spring.webp",
+      "x": 948,
+      "y": 318,
+      "w": 279,
+      "h": 298
+    },
+    "climbing": {
+      "file": "spring.webp",
+      "x": 8,
+      "y": 675,
+      "w": 302,
+      "h": 201
+    },
+    "cosmos": {
+      "file": "spring.webp",
+      "x": 337,
+      "y": 653,
+      "w": 267,
+      "h": 242
+    },
+    "blue": {
+      "file": "spring.webp",
+      "x": 627,
+      "y": 633,
+      "w": 289,
+      "h": 268
+    },
+    "barrel": {
+      "file": "spring.webp",
+      "x": 951,
+      "y": 644,
+      "w": 289,
+      "h": 252
+    },
+    "hay": {
+      "file": "spring.webp",
+      "x": 8,
+      "y": 948,
+      "w": 304,
+      "h": 268
+    },
+    "rush": {
+      "file": "spring.webp",
+      "x": 334,
+      "y": 934,
+      "w": 252,
+      "h": 284
+    },
+    "lily": {
+      "file": "spring.webp",
+      "x": 632,
+      "y": 962,
+      "w": 295,
+      "h": 238
+    },
+    "wind": {
+      "file": "spring.webp",
+      "x": 960,
+      "y": 918,
+      "w": 286,
+      "h": 312
+    },
+    "science": {
+      "file": "rooms.webp",
+      "x": 20,
+      "y": 8,
+      "w": 472,
+      "h": 238
+    },
+    "books": {
+      "file": "rooms.webp",
+      "x": 532,
+      "y": 21,
+      "w": 473,
+      "h": 214
+    },
+    "orrery": {
+      "file": "rooms.webp",
+      "x": 1070,
+      "y": 5,
+      "w": 422,
+      "h": 238
+    },
+    "window": {
+      "file": "rooms.webp",
+      "x": 43,
+      "y": 262,
+      "w": 427,
+      "h": 243
+    },
+    "bed": {
+      "file": "rooms.webp",
+      "x": 533,
+      "y": 265,
+      "w": 470,
+      "h": 236
+    },
+    "hearth": {
+      "file": "rooms.webp",
+      "x": 1053,
+      "y": 264,
+      "w": 462,
+      "h": 240
+    },
+    "tea": {
+      "file": "rooms.webp",
+      "x": 10,
+      "y": 518,
+      "w": 492,
+      "h": 243
+    },
+    "potting": {
+      "file": "rooms.webp",
+      "x": 528,
+      "y": 520,
+      "w": 479,
+      "h": 241
+    },
+    "craft": {
+      "file": "rooms.webp",
+      "x": 1034,
+      "y": 518,
+      "w": 493,
+      "h": 242
+    },
+    "tome": {
+      "file": "rooms.webp",
+      "x": 12,
+      "y": 780,
+      "w": 487,
+      "h": 229
+    },
+    "scope": {
+      "file": "rooms.webp",
+      "x": 528,
+      "y": 780,
+      "w": 479,
+      "h": 229
+    },
+    "glass": {
+      "file": "rooms.webp",
+      "x": 1041,
+      "y": 783,
+      "w": 477,
+      "h": 223
+    },
+    "seedling": {
+      "file": "shared.webp",
+      "x": 3,
+      "y": 3,
+      "w": 290,
+      "h": 273
+    },
+    "fern": {
+      "file": "shared.webp",
+      "x": 299,
+      "y": 3,
+      "w": 289,
+      "h": 261
+    },
+    "stars": {
+      "file": "shared.webp",
+      "x": 594,
+      "y": 3,
+      "w": 220,
+      "h": 176
+    },
+    "daisies": {
+      "file": "shared.webp",
+      "x": 820,
+      "y": 3,
+      "w": 285,
+      "h": 263
+    },
+    "oak": {
+      "file": "shared.webp",
+      "x": 1111,
+      "y": 3,
+      "w": 288,
+      "h": 286
+    },
+    "fence": {
+      "file": "shared.webp",
+      "x": 3,
+      "y": 295,
+      "w": 382,
+      "h": 179
+    },
+    "bench": {
+      "file": "shared.webp",
+      "x": 391,
+      "y": 295,
+      "w": 347,
+      "h": 255
+    },
+    "tent": {
+      "file": "shared.webp",
+      "x": 744,
+      "y": 295,
+      "w": 331,
+      "h": 286
+    },
+    "fire": {
+      "file": "shared.webp",
+      "x": 1081,
+      "y": 295,
+      "w": 256,
+      "h": 249
+    },
+    "roses": {
+      "file": "shared.webp",
+      "x": 3,
+      "y": 587,
+      "w": 285,
+      "h": 250
+    },
+    "lavender": {
+      "file": "shared.webp",
+      "x": 294,
+      "y": 587,
+      "w": 270,
+      "h": 270
+    },
+    "hedge": {
+      "file": "shared.webp",
+      "x": 570,
+      "y": 587,
+      "w": 287,
+      "h": 157
+    },
+    "tulips": {
+      "file": "shared.webp",
+      "x": 863,
+      "y": 587,
+      "w": 275,
+      "h": 259
+    }
+  },
+  "textures": {
+    "stone": "sandstone.webp",
+    "wood": "oak.webp",
+    "moss": "lawn.webp"
+  }
+}
