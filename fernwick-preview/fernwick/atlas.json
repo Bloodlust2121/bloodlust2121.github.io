@@ -1,0 +1,259 @@
+{
+  "format": "Fernwick 1",
+  "frames": {
+    "gym": {
+      "file": "hall.webp",
+      "x": 28,
+      "y": 9,
+      "w": 715,
+      "h": 323,
+      "door": 0.5007,
+      "foot": 0.97523
+    },
+    "center": {
+      "file": "hall.webp",
+      "x": 788,
+      "y": 9,
+      "w": 724,
+      "h": 316,
+      "door": 0.50829,
+      "foot": 0.99684
+    },
+    "mart": {
+      "file": "hall.webp",
+      "x": 14,
+      "y": 345,
+      "w": 740,
+      "h": 319,
+      "door": 0.54054,
+      "foot": 0.97806
+    },
+    "herbalist": {
+      "file": "hall.webp",
+      "x": 791,
+      "y": 347,
+      "w": 729,
+      "h": 322,
+      "door": 0.65981,
+      "foot": 0.96273
+    },
+    "house": {
+      "file": "hall.webp",
+      "x": 32,
+      "y": 694,
+      "w": 694,
+      "h": 316,
+      "door": 0.67003,
+      "foot": 0.98418
+    },
+    "pavilion": {
+      "file": "hall.webp",
+      "x": 781,
+      "y": 701,
+      "w": 741,
+      "h": 293,
+      "door": 0.50742,
+      "foot": 0.99659
+    },
+    "oak": {
+      "file": "grove.webp",
+      "x": 17,
+      "y": 22,
+      "w": 288,
+      "h": 286
+    },
+    "cherry": {
+      "file": "grove.webp",
+      "x": 330,
+      "y": 19,
+      "w": 285,
+      "h": 291
+    },
+    "cypress": {
+      "file": "grove.webp",
+      "x": 716,
+      "y": 4,
+      "w": 137,
+      "h": 306
+    },
+    "ivory": {
+      "file": "grove.webp",
+      "x": 960,
+      "y": 17,
+      "w": 272,
+      "h": 289
+    },
+    "hedge": {
+      "file": "grove.webp",
+      "x": 16,
+      "y": 404,
+      "w": 287,
+      "h": 157
+    },
+    "roses": {
+      "file": "grove.webp",
+      "x": 326,
+      "y": 347,
+      "w": 285,
+      "h": 250
+    },
+    "blue": {
+      "file": "grove.webp",
+      "x": 642,
+      "y": 353,
+      "w": 287,
+      "h": 242
+    },
+    "currant": {
+      "file": "grove.webp",
+      "x": 952,
+      "y": 353,
+      "w": 285,
+      "h": 244
+    },
+    "daisies": {
+      "file": "grove.webp",
+      "x": 15,
+      "y": 646,
+      "w": 285,
+      "h": 263
+    },
+    "lavender": {
+      "file": "grove.webp",
+      "x": 335,
+      "y": 643,
+      "w": 270,
+      "h": 270
+    },
+    "marigold": {
+      "file": "grove.webp",
+      "x": 642,
+      "y": 660,
+      "w": 278,
+      "h": 248
+    },
+    "tulips": {
+      "file": "grove.webp",
+      "x": 957,
+      "y": 650,
+      "w": 275,
+      "h": 259
+    },
+    "fern": {
+      "file": "grove.webp",
+      "x": 15,
+      "y": 970,
+      "w": 289,
+      "h": 261
+    },
+    "stars": {
+      "file": "grove.webp",
+      "x": 363,
+      "y": 1033,
+      "w": 220,
+      "h": 176
+    },
+    "seedling": {
+      "file": "grove.webp",
+      "x": 637,
+      "y": 951,
+      "w": 290,
+      "h": 273
+    },
+    "lavenderpot": {
+      "file": "grove.webp",
+      "x": 969,
+      "y": 967,
+      "w": 245,
+      "h": 257
+    },
+    "tent": {
+      "file": "square.webp",
+      "x": 44,
+      "y": 11,
+      "w": 331,
+      "h": 286
+    },
+    "fire": {
+      "file": "square.webp",
+      "x": 489,
+      "y": 39,
+      "w": 256,
+      "h": 249
+    },
+    "fence": {
+      "file": "square.webp",
+      "x": 846,
+      "y": 82,
+      "w": 382,
+      "h": 179
+    },
+    "lamp": {
+      "file": "square.webp",
+      "x": 141,
+      "y": 316,
+      "w": 133,
+      "h": 300
+    },
+    "sign": {
+      "file": "square.webp",
+      "x": 487,
+      "y": 360,
+      "w": 265,
+      "h": 242
+    },
+    "bench": {
+      "file": "square.webp",
+      "x": 872,
+      "y": 347,
+      "w": 347,
+      "h": 255
+    },
+    "rosebed": {
+      "file": "square.webp",
+      "x": 23,
+      "y": 660,
+      "w": 369,
+      "h": 202
+    },
+    "berries": {
+      "file": "square.webp",
+      "x": 441,
+      "y": 664,
+      "w": 349,
+      "h": 195
+    },
+    "wall": {
+      "file": "square.webp",
+      "x": 853,
+      "y": 691,
+      "w": 373,
+      "h": 171
+    },
+    "barrel": {
+      "file": "square.webp",
+      "x": 60,
+      "y": 925,
+      "w": 287,
+      "h": 306
+    },
+    "arch": {
+      "file": "square.webp",
+      "x": 431,
+      "y": 888,
+      "w": 358,
+      "h": 344
+    },
+    "fountain": {
+      "file": "square.webp",
+      "x": 865,
+      "y": 931,
+      "w": 348,
+      "h": 287
+    }
+  },
+  "textures": {
+    "stone": "lane.webp",
+    "moss": "lawn.webp"
+  }
+}
