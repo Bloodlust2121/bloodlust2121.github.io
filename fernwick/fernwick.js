@@ -44,6 +44,7 @@ function preload(){
  })().catch(error=>{api.failed=true;console.warn('Fernwick art unavailable. Using the original renderer.',error)});
 }
 function reset(){if(active)active.tiles.clear();active=null;denied=null}
+api.retry=()=>{reset();if(api.failed){loading=null;api.ready=false;api.failed=false}return preload()};
 function verify(map){
  return map.tiles.length===20&&map.tiles.every(r=>r.length===37)&&buildings.every(b=>
   map.tiles[b.dy][b.dx]==='D'&&map.warps.some(w=>w.x===b.dx&&w.y===b.dy&&w.to===b.to)&&
