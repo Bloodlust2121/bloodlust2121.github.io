@@ -25,6 +25,7 @@ function preload(){
  return pending;
 }
 function reset(){if(active){active.cache.clear();active=null}denied=null}
+api.retry=()=>{reset();if(api.failed){pending=null;api.ready=false;api.failed=false}return preload()};
 
 function verify(m){
  const a=expected[m.id];
