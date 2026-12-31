@@ -50,6 +50,7 @@ function preload(){
  })().catch(error=>{api.failed=true;console.warn('Petalshade assets unavailable, using original scenery.',error)});
 }
 function reset(){if(active?.tiles)active.tiles.clear();active=null;denied=null}
+api.retry=()=>{reset();if(api.failed){loading=null;api.ready=false;api.failed=false}return preload()};
 function verify(map){
  if(!map.warps||signature(map.tiles)!==expected[map.id])return false;
  if(map.id==='petalshade')return !map.indoor&&buildings.every(b=>
