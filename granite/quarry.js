@@ -4,7 +4,15 @@
 'use strict';
 const here=new URL('.',document.currentScript.src);
 const enabled=new URLSearchParams(location.search).get('graniteArt')!=='0';
-const api=root.GraniteHollow={version:'1.0',ready:false,failed:false,begin,reset,preload,
+/* Scenery-cache instrumentation (Dec 31 2026): resets, scene
+ * creations, terrain-chunk builds, cache hits/misses and targeted
+ * invalidations, read by the host's perf probe. reset() is
+ * disposal only (map exit, zone release, failed-asset retry);
+ * overlay changes go through invalidate(), which drops single
+ * chunks and keeps the scene alive. */
+const counters={resets:0,scenes:0,builds:0,hits:0,misses:0,invalidated:0};
+const api=root.GraniteHollow={version:'1.0',ready:false,failed:false,begin,reset,preload,release,invalidate,
+ counters:()=>({...counters,cached:active?active.cache.size:0}),
  stats:()=>active?active.room?active.id:'granite '+active.cache.size+'/'+active.budget+' chunks '+active.misses+' builds':'host'};
 let pending,active,denied;
 
@@ -15,16 +23,59 @@ const hash=(x,y,s=17)=>{
  return ((h^(h>>>16))>>>0)/4294967296;
 };
 const clamp=x=>Math.max(0,Math.min(1,x));
+
+/* Phase 2 (WS8): async decode via createImageBitmap (off the
+ * main thread where supported), Image+decode as fallback; a
+ * failed decode still fails the preload, preserving the
+ * arrival cover's retry/fallback behaviour. */
+async function decodeSheet(url){
+ if(typeof createImageBitmap==='function'){
+  try{
+   const res=await fetch(url);
+   if(!res.ok)throw Error('HTTP '+res.status);
+   return await createImageBitmap(await res.blob());
+  }catch(_){/* fall through to the Image path */}
+ }
+ const pic=new Image();pic.src=url;await pic.decode();return pic;
+}
 function preload(){
  if(!enabled||pending)return pending;
+ cancelRelease();
  pending=Promise.all(Object.entries(cuts.sizes).map(async([k,size])=>{
-  const pic=new Image();pic.src=new URL(k+'.webp',here).href;await pic.decode();
-  if(pic.naturalWidth!==size[0]||pic.naturalHeight!==size[1])throw Error('Invalid '+k+' sheet');
+  const pic=await decodeSheet(new URL(k+'.webp',here).href);
+  if((pic.naturalWidth??pic.width)!==size[0]||(pic.naturalHeight??pic.height)!==size[1])throw Error('Invalid '+k+' sheet');
   images[k]=pic;
  })).then(()=>api.ready=true).catch(e=>{api.failed=true;console.warn('Granite Hollow kept the original scenery.',e)});
  return pending;
 }
-function reset(){if(active){active.cache.clear();active=null}denied=null}
+function reset(){counters.resets++;if(active){active.cache.clear();active=null}denied=null}
+/* Targeted invalidation: drop ONLY the cached chunks intersecting
+ * the given "x,y" tiles. Town scenes keep every other chunk;
+ * Room scenes are a single baked canvas with no per-chunk cache,
+ * so there is nothing sectional to drop — the room is untouched
+ * (its pixels never depended on overlay state). */
+function invalidate(tiles){
+ if(!active||active.room||!tiles?.length)return;
+ for(const t of tiles){
+  const [x,y]=t.split(',').map(Number);
+  if(!Number.isFinite(x)||!Number.isFinite(y))continue;
+  if(active.cache.delete(Math.floor(x/EDGE)+128*Math.floor(y/EDGE)))counters.invalidated++;
+ }
+}
+/* Phase 2 (WS6): deferred zone-exit release — see fernwick.js
+ * for the full note. The decoded sheets are dropped 30 s after
+ * the host reports another zone started, unless this zone is
+ * re-entered first (preload/begin cancel the timer). */
+let releaseTimer=0;
+function release(){
+ if(releaseTimer||!api.ready)return;
+ releaseTimer=setTimeout(()=>{
+  releaseTimer=0;reset();pending=null;api.ready=false;
+  for(const k of Object.keys(images))delete images[k];
+ },30000);
+}
+function cancelRelease(){if(releaseTimer){clearTimeout(releaseTimer);releaseTimer=0}}
+
 api.retry=()=>{reset();if(api.failed){pending=null;api.ready=false;api.failed=false}return preload()};
 
 function verify(m){
@@ -41,11 +92,13 @@ function begin(frame){
  const m=frame.map;
  if(!enabled||api.failed||!Object.hasOwn(expected,m.id)){if(active)reset();return null}
  if(!api.ready){preload();return null}
+ cancelRelease();
  if(denied===m.tiles)return null;
  if(!active||active.grid!==m.tiles||active.unit!==frame.unit||active.id!==m.id||active.exits!==m.warps){
   reset();if(!verify(m)){denied=m.tiles;console.warn('Granite Hollow map differs. Keeping stock art.');return null}
   try{
    active=m.indoor?new Room(m,frame.unit):new Town(m,frame.unit);
+   counters.scenes++;if(active.room)counters.builds++;
    active.exits=m.warps;
   }catch(e){reset();denied=m.tiles;console.warn('Granite Hollow kept stock art',e);return null}
  }
@@ -152,7 +205,8 @@ class Town extends Layer{
  }
  chunk(u,v){
   const key=u+128*v,cache=this.cache;
-  if(cache.has(key)){const saved=cache.get(key);cache.delete(key);cache.set(key,saved);return saved}
+  if(cache.has(key)){counters.hits++;const saved=cache.get(key);cache.delete(key);cache.set(key,saved);return saved}
+  counters.misses++;counters.builds++;
   const cv=document.createElement('canvas'),n=this.unit,U=u*EDGE,V=v*EDGE;
   cv.width=cv.height=EDGE*n;
   const p=cv.getContext('2d',{alpha:false});p.scale(n,n);p.translate(-U,-V);p.imageSmoothingEnabled=true;
