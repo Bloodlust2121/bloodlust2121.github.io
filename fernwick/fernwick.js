@@ -4,7 +4,15 @@
 'use strict';
 const here=new URL('.',document.currentScript?.src||document.baseURI);
 const enabled=new URLSearchParams(location.search).get('fernwick')!=='0';
-const api=root.Fernwick={version:'1.0',ready:false,failed:false,begin,preload,reset};
+/* Scenery-cache instrumentation (Dec 31 2026): resets, scene
+ * creations, terrain-chunk builds, cache hits/misses and targeted
+ * invalidations, read by the host's perf probe. reset() is
+ * disposal only (map exit, zone release, failed-asset retry);
+ * overlay changes go through invalidate(), which drops single
+ * chunks and keeps the scene alive. */
+const counters={resets:0,scenes:0,builds:0,hits:0,misses:0,invalidated:0};
+const api=root.Fernwick={version:'1.0',ready:false,failed:false,begin,preload,reset,release,invalidate,
+ counters:()=>({...counters,cached:active?active.tiles.size:0})};
 let loading,art,meta,active,denied;
 const files={};
 const design=[
@@ -24,8 +32,25 @@ const hash=(x,y,s=17)=>{
  h=Math.imul(h^(h>>>13),1274126177);
  return ((h^(h>>>16))>>>0)/4294967296;
 };
+
+/* Phase 2 (WS8): sheets decode through createImageBitmap — off
+ * the main thread where the platform supports it — with the
+ * original Image+decode path as the fallback. A failed decode
+ * still fails the whole preload, so the arrival cover's retry
+ * and the stock-renderer fallback behave exactly as before. */
+async function decodeSheet(url){
+ if(typeof createImageBitmap==='function'){
+  try{
+   const res=await fetch(url);
+   if(!res.ok)throw Error('HTTP '+res.status);
+   return await createImageBitmap(await res.blob());
+  }catch(_){/* fall through to the Image path */}
+ }
+ const im=new Image();im.src=url;await im.decode();return im;
+}
 function preload(){
  if(!enabled)return;
+ cancelRelease();
  if(loading)return loading;
  return loading=(async()=>{
   const response=await fetch(new URL('atlas.json',here));
@@ -33,7 +58,7 @@ function preload(){
   meta=await response.json();
   const paths=new Set([...Object.values(meta.frames).map(f=>f.file),...Object.values(meta.textures)]);
   await Promise.all([...paths].map(async f=>{
-   const im=new Image();im.src=new URL(f,here).href;await im.decode();files[f]=im;
+   files[f]=await decodeSheet(new URL(f,here).href);
   }));
   art=meta.frames;
   for(const [k,f] of Object.entries(art)){
@@ -43,7 +68,38 @@ function preload(){
   api.ready=true;
  })().catch(error=>{api.failed=true;console.warn('Fernwick art unavailable. Using the original renderer.',error)});
 }
-function reset(){if(active)active.tiles.clear();active=null;denied=null}
+function reset(){counters.resets++;if(active)active.tiles.clear();active=null;denied=null}
+/* Targeted invalidation: drop ONLY the cached chunks intersecting
+ * the given "x,y" tiles; the scene and all other chunks survive.
+ * Chunk pixels are baked from the raw layout, so a dropped chunk
+ * rebuilds pixel-identically on next use. */
+function invalidate(tiles){
+ if(!active||!tiles?.length)return;
+ for(const t of tiles){
+  const [x,y]=t.split(',').map(Number);
+  if(!Number.isFinite(x)||!Number.isFinite(y))continue;
+  if(active.tiles.delete(Math.floor(x/EDGE)+128*Math.floor(y/EDGE)))counters.invalidated++;
+ }
+}
+/* Phase 2 (WS6): deferred zone-exit release. The host calls
+ * release() when another zone starts; the decoded sheets — the
+ * large resident cost of a visited zone — are dropped 30 s
+ * later unless the zone is re-entered first (preload cancels
+ * the timer), so stepping into a shop and back never pays a
+ * re-decode, while a zone left behind stops holding its sheets
+ * for the rest of the session. Re-entry re-runs preload()
+ * behind the arrival cover, exactly like a first visit. */
+let releaseTimer=0;
+function release(){
+ if(releaseTimer||!api.ready)return;
+ releaseTimer=setTimeout(()=>{
+  releaseTimer=0;reset();
+  for(const k of Object.keys(files))delete files[k];
+  art=null;meta=null;loading=null;api.ready=false;
+ },30000);
+}
+function cancelRelease(){if(releaseTimer){clearTimeout(releaseTimer);releaseTimer=0}}
+
 api.retry=()=>{reset();if(api.failed){loading=null;api.ready=false;api.failed=false}return preload()};
 function verify(map){
  return map.tiles.length===20&&map.tiles.every(r=>r.length===37)&&buildings.every(b=>
@@ -58,11 +114,12 @@ function begin(scene){
   return null;
  }
  if(!api.ready){preload();return null}
+ cancelRelease();
  if(denied===map.tiles)return null;
  if(active?.layout!==map.tiles||active?.unit!==scene.unit){
   reset();
   if(!verify(map)){denied=map.tiles;console.warn('Fernwick map layout changed. Using original artwork.');return null}
-  active=new Town(map,scene.unit);
+  active=new Town(map,scene.unit);counters.scenes++;
  }
  active.frame=scene;
  return active;
@@ -112,8 +169,8 @@ class Town{
  chunk(u,v){
   const key=u+128*v;
   const past=this.tiles.get(key);
-  if(past){this.hits++;this.tiles.delete(key);this.tiles.set(key,past);return past}
-  this.misses++;
+  if(past){this.hits++;counters.hits++;this.tiles.delete(key);this.tiles.set(key,past);return past}
+  this.misses++;counters.misses++;counters.builds++;
   const c=document.createElement('canvas'),n=this.unit,ox=u*EDGE,oy=v*EDGE;
   c.width=c.height=EDGE*n;
   const p=c.getContext('2d',{alpha:false});p.scale(n,n);p.translate(-ox,-oy);
