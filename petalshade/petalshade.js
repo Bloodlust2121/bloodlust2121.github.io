@@ -3,7 +3,13 @@
 'use strict';
 const here=new URL('.',document.currentScript?.src||document.baseURI);
 const enabled=new URLSearchParams(location.search).get('petalshade')!=='0';
-const api=root.Petalshade={version:'1.0',ready:false,failed:false,begin,preload,reset,
+/* Scenery-cache instrumentation (Dec 31 2026): resets, scene
+ * creations, terrain builds, cache hits/misses and targeted
+ * invalidations, read by the host's perf probe. reset() is
+ * disposal only; overlay changes go through invalidate(). */
+const counters={resets:0,scenes:0,builds:0,hits:0,misses:0,invalidated:0};
+const api=root.Petalshade={version:'1.0',ready:false,failed:false,begin,preload,reset,release,invalidate,
+ counters:()=>({...counters,cached:active?.tiles?active.tiles.size:0}),
  stats:()=>active?(active.room?'room':active.tiles.size+'/'+active.limit):'original'};
 let loading,art,meta,active,denied;
 const files={};
@@ -29,8 +35,25 @@ const hash=(x,y,s=17)=>{
  h=Math.imul(h^(h>>>13),1274126177);
  return ((h^(h>>>16))>>>0)/4294967296;
 };
+
+/* Phase 2 (WS8): sheets decode through createImageBitmap — off
+ * the main thread where the platform supports it — with the
+ * original Image+decode path as the fallback. A failed decode
+ * still fails the whole preload, so the arrival cover's retry
+ * and the stock-renderer fallback behave exactly as before. */
+async function decodeSheet(url){
+ if(typeof createImageBitmap==='function'){
+  try{
+   const res=await fetch(url);
+   if(!res.ok)throw Error('HTTP '+res.status);
+   return await createImageBitmap(await res.blob());
+  }catch(_){/* fall through to the Image path */}
+ }
+ const im=new Image();im.src=url;await im.decode();return im;
+}
 function preload(){
  if(!enabled)return;
+ cancelRelease();
  if(loading)return loading;
  return loading=(async()=>{
   const response=await fetch(new URL('atlas.json',here));
@@ -39,7 +62,7 @@ function preload(){
   const paths=new Set([...Object.values(meta.frames).map(f=>f.file),...Object.values(meta.textures)]);
   await Promise.all([...paths].map(async f=>{
    if(!/^[a-z]+\.webp$/.test(f))throw Error('Unexpected asset name');
-   const im=new Image();im.src=new URL(f,here).href;await im.decode();files[f]=im;
+   files[f]=await decodeSheet(new URL(f,here).href);
   }));
   art=meta.frames;
   for(const name of ["lab","home","rosa","cottage","hall","stable","cherry","pear","apple","willow","fountain","mail","lamp","sign","climbing","cosmos","blue","barrel","hay","rush","lily","wind","science","books","orrery","window","bed","hearth","tea","potting","craft","tome","scope","glass","seedling","fern","stars","daisies","oak","fence","bench","tent","fire","roses","lavender","hedge","tulips"]){
@@ -49,7 +72,38 @@ function preload(){
   api.ready=true;
  })().catch(error=>{api.failed=true;console.warn('Petalshade assets unavailable, using original scenery.',error)});
 }
-function reset(){if(active?.tiles)active.tiles.clear();active=null;denied=null}
+function reset(){counters.resets++;if(active?.tiles)active.tiles.clear();active=null;denied=null}
+/* Targeted invalidation: drop ONLY the cached chunks intersecting
+ * the given "x,y" tiles; scene and other chunks survive. Room
+ * scenes bake a single canvas (no chunk cache), so for them this
+ * is a no-op — their pixels never depended on overlay state. */
+function invalidate(tiles){
+ if(!active||active.room||!tiles?.length)return;
+ for(const t of tiles){
+  const [x,y]=t.split(',').map(Number);
+  if(!Number.isFinite(x)||!Number.isFinite(y))continue;
+  if(active.tiles.delete(Math.floor(x/EDGE)+128*Math.floor(y/EDGE)))counters.invalidated++;
+ }
+}
+/* Phase 2 (WS6): deferred zone-exit release. The host calls
+ * release() when another zone starts; the decoded sheets — the
+ * large resident cost of a visited zone — are dropped 30 s
+ * later unless the zone is re-entered first (preload cancels
+ * the timer), so stepping into a shop and back never pays a
+ * re-decode, while a zone left behind stops holding its sheets
+ * for the rest of the session. Re-entry re-runs preload()
+ * behind the arrival cover, exactly like a first visit. */
+let releaseTimer=0;
+function release(){
+ if(releaseTimer||!api.ready)return;
+ releaseTimer=setTimeout(()=>{
+  releaseTimer=0;reset();
+  for(const k of Object.keys(files))delete files[k];
+  art=null;meta=null;loading=null;api.ready=false;
+ },30000);
+}
+function cancelRelease(){if(releaseTimer){clearTimeout(releaseTimer);releaseTimer=0}}
+
 api.retry=()=>{reset();if(api.failed){loading=null;api.ready=false;api.failed=false}return preload()};
 function verify(map){
  if(!map.warps||signature(map.tiles)!==expected[map.id])return false;
@@ -64,11 +118,13 @@ function begin(scene){
   if(active)reset();return null
  }
  if(!api.ready){preload();return null}
+ cancelRelease();
  if(denied===map.tiles)return null;
  if(active?.layout!==map.tiles||active?.id!==map.id||active?.unit!==scene.unit){
   reset();
   if(!verify(map)){denied=map.tiles;console.warn('Petalshade layout changed. Retaining original scenery for '+map.id);return null}
   active=map.indoor?new Room(map,scene.unit):new Town(map,scene.unit);
+  counters.scenes++;
   active.id=map.id;
  }
  active.frame=scene;
@@ -137,8 +193,8 @@ class Town{
  chunk(u,v){
   const key=u+128*v;
   const past=this.tiles.get(key);
-  if(past){this.hits++;this.tiles.delete(key);this.tiles.set(key,past);return past}
-  this.misses++;
+  if(past){this.hits++;counters.hits++;this.tiles.delete(key);this.tiles.set(key,past);return past}
+  this.misses++;counters.misses++;counters.builds++;
   const c=document.createElement('canvas'),n=this.unit,ox=u*EDGE,oy=v*EDGE;
   c.width=c.height=EDGE*n;
   const p=c.getContext('2d',{alpha:false});p.scale(n,n);p.translate(-ox,-oy);
@@ -513,6 +569,7 @@ class Room{
   return this.empty
  }
  build(){
+  counters.builds++;
   const {id,w,h,unit:n}=this,m=w*.5,back=h-1;
   const lab=id==='lab',hall=id==='petalshade-abilityhall',home=id==='home',garden=id==='petalshade-cottage';
   const [deep,paper,rug,thread]=lab?['#18404b','#3d817a','#28676b','#97e1ca']:hall?['#242044','#505291','#50356f','#a7c7ff']:home?['#763d32','#bb6956','#aa4147','#ffc5a8']:garden?['#254943','#589973','#236657','#cfeca3']:['#563252','#b06287','#95436a','#ffd2c2'];
