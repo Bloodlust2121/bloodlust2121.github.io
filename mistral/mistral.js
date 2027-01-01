@@ -12,7 +12,15 @@
 'use strict';
 const here=new URL('.',document.currentScript.src);
 const enabled=new URLSearchParams(location.search).get('mistralArt')!=='0';
-const api=root.MistralPort={version:'1.0',ready:false,failed:false,begin,reset,preload,
+/* Scenery-cache instrumentation (Dec 31 2026): resets, scene
+ * creations, terrain-chunk builds, cache hits/misses and targeted
+ * invalidations, exposed via the layer's counters() accessor.
+ * reset() is disposal only (map exit, zone release, failed-asset
+ * retry); overlay changes go through invalidate(), which drops
+ * single chunks and keeps the scene alive. */
+const counters={resets:0,scenes:0,builds:0,hits:0,misses:0,invalidated:0};
+const api=root.MistralPort={version:'1.0',ready:false,failed:false,begin,reset,preload,release,invalidate,
+ counters:()=>({...counters,cached:active?.cache?active.cache.size:0}),
  retry:()=>{reset();if(api.failed){pending=null;api.ready=false;api.failed=false}return preload()},
  stats:()=>active?'mistral '+active.id+(active.room?' room':' '+active.cache.size+' chunks '+active.misses+' builds'):'host'};
 let pending,active,denied,DATA=null;
@@ -23,14 +31,31 @@ const hash=(x,y,s=17)=>{
  return ((h^(h>>>16))>>>0)/4294967296;
 };
 const clampN=(v,a,b)=>Math.max(a,Math.min(b,v));
+/* Phase 2 port (WS8): async decode via createImageBitmap (off
+ * the main thread where supported), Image+decode as fallback —
+ * the exact pattern in route1/wind.js. A failed decode still
+ * fails the whole preload, preserving the arrival cover's
+ * retry/fallback behaviour; size validation accepts bitmap
+ * dimensions (naturalWidth ?? width). */
+async function decodeSheet(url){
+ if(typeof createImageBitmap==='function'){
+  try{
+   const res=await fetch(url);
+   if(!res.ok)throw Error('HTTP '+res.status);
+   return await createImageBitmap(await res.blob());
+  }catch(_){/* fall through to the Image path */}
+ }
+ const pic=new Image();pic.src=url;await pic.decode();return pic;
+}
 async function loadImg(store,key,url,size){
  if(store[key])return;
- const pic=new Image();pic.src=new URL(url,here).href;await pic.decode();
- if(size&&(pic.naturalWidth!==size[0]||pic.naturalHeight!==size[1]))throw Error('Invalid sheet '+key);
+ const pic=await decodeSheet(new URL(url,here).href);
+ if(size&&((pic.naturalWidth??pic.width)!==size[0]||(pic.naturalHeight??pic.height)!==size[1]))throw Error('Invalid sheet '+key);
  store[key]=pic;
 }
 function preload(){
  if(!enabled||pending)return pending;
+ cancelRelease();
  pending=(async()=>{
   if(!DATA){
    const grab=async name=>{const r=await fetch(new URL(name,here));if(!r.ok)throw Error('Missing '+name);return r.json()};
@@ -47,7 +72,40 @@ function preload(){
  })().catch(e=>{api.failed=true;console.warn('Mistral Port kept the original scenery.',e)});
  return pending;
 }
-function reset(){if(active){active.cache&&active.cache.clear();active=null}denied=null}
+function reset(){counters.resets++;if(active){active.cache&&active.cache.clear();active=null}denied=null}
+/* Phase 2 port (WS6): deferred zone-exit release — the exact
+ * pattern in route1/wind.js. The decoded sheet/trim images are
+ * dropped 30 s after the host reports another zone started,
+ * unless this zone is re-entered first (preload()/begin()
+ * cancel the timer). The placement/atlas DATA stays resident
+ * (small JSON); only the decoded images are released, and
+ * re-entry re-runs preload() behind the arrival cover. */
+let releaseTimer=0;
+function release(){
+ if(releaseTimer||!api.ready)return;
+ releaseTimer=setTimeout(()=>{
+  releaseTimer=0;reset();pending=null;api.ready=false;
+  for(const k of Object.keys(sheetImgs))delete sheetImgs[k];
+  for(const k of Object.keys(trimImgs))delete trimImgs[k];
+ },30000);
+}
+function cancelRelease(){if(releaseTimer){clearTimeout(releaseTimer);releaseTimer=0}}
+/* Targeted invalidation: drop ONLY the cached chunks intersecting
+ * the given "x,y" tiles. The Town scene's chunk cache uses the
+ * same keying as the other town layers — EDGE=4, key
+ * floor(x/EDGE)+128*floor(y/EDGE) (chunk(u,v) keys u+128*v) — so
+ * the same math applies here. Room scenes bake a single canvas in
+ * their constructor and have no cache (active.cache is undefined),
+ * so for them this is a documented no-op: their pixels never
+ * depended on overlay state. */
+function invalidate(tiles){
+ if(!active||!active.cache||!tiles?.length)return;
+ for(const t of tiles){
+  const [x,y]=t.split(',').map(Number);
+  if(!Number.isFinite(x)||!Number.isFinite(y))continue;
+  if(active.cache.delete(Math.floor(x/EDGE)+128*Math.floor(y/EDGE)))counters.invalidated++;
+ }
+}
 const warpStr=w=>[w.x,w.y,w.to,w.tx,w.ty].join(',');
 function verify(m){
  const pm=DATA.maps[m.id];if(!pm)return false;
@@ -66,11 +124,13 @@ function begin(frame){
  if(!DATA){preload();return null}
  if(!Object.hasOwn(DATA.maps,m.id)){if(active)reset();return null}
  if(!api.ready){preload();return null}
+ cancelRelease();
  if(denied===m.tiles)return null;
  if(!active||active.grid!==m.tiles||active.unit!==frame.unit||active.id!==m.id||active.exits!==m.warps){
   reset();if(!verify(m)){denied=m.tiles;console.warn('Mistral Port map differs. Keeping stock art.');return null}
   try{
    active=m.indoor?new Room(m,frame.unit):new Town(m,frame.unit);
+   counters.scenes++;if(active.room)counters.builds++;
    active.exits=m.warps;
   }catch(e){reset();denied=m.tiles;console.warn('Mistral Port kept stock art',e);return null}
  }
@@ -259,13 +319,13 @@ class Town extends Scene{
  constructor(map,unit){super(map,unit);this.cache=new Map();this.budget=12;this.misses=0}
  chunk(u,v){
   const key=u+128*v,cache=this.cache;
-  if(cache.has(key)){const saved=cache.get(key);cache.delete(key);cache.set(key,saved);return saved}
+  if(cache.has(key)){counters.hits++;const saved=cache.get(key);cache.delete(key);cache.set(key,saved);return saved}
   const cv=document.createElement('canvas'),n=this.unit,U=u*EDGE,V=v*EDGE;
   cv.width=cv.height=Math.round(EDGE*n);
   const p=cv.getContext('2d',{alpha:false});p.scale(cv.width/EDGE,cv.height/EDGE);p.translate(-U,-V);p.imageSmoothingEnabled=true;
   p.fillStyle='#0d2f33';p.fillRect(U,V,EDGE,EDGE);
   paintFlat(p,this.pm,U-2,V-2,U+EDGE+2,V+EDGE+2);
-  cache.set(key,cv);this.misses++;
+  cache.set(key,cv);this.misses++;counters.misses++;counters.builds++;
   while(cache.size>this.budget){const first=cache.keys().next().value;const old=cache.get(first);cache.delete(first);old.width=old.height=1}
   return cv;
  }
