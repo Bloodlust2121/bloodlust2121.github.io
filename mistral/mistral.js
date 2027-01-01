@@ -182,6 +182,21 @@ function paintFlat(c,pm,x0,y0,x1,y1){
   if(bx+bw<x0||bx>x1||by+bh<y0||by>y1)continue;
   c.save();c.globalAlpha=d.opacity??1;drawF(c,d.frame,bx,by,bw,bh);c.restore();
  }
+ // Natural root shadows under the pack's coastal-grass clumps
+ // (party67): a soft dark ellipse baked into the ground at each
+ // clump's root, so the clumps sit IN the sward. Static ground —
+ // it lives in the chunk cache like every other flat pass and
+ // never invalidates per frame.
+ for(const p of pm.props){
+  if(!p.grassCell)continue;
+  const [bx,by,bw,bh]=p.box,cx=bx+bw/2,cy=by+bh-.03;
+  if(cx<x0-1||cx>x1+1||cy<y0-1||cy>y1+1)continue;
+  const rx=Math.max(.18,bw*.55),ry=Math.max(.06,bh*.20);
+  const g=c.createRadialGradient(cx,cy,0,cx,cy,rx);
+  g.addColorStop(0,'rgba(7,29,17,.40)');g.addColorStop(.7,'rgba(7,29,17,.18)');g.addColorStop(1,'rgba(7,29,17,0)');
+  c.save();c.translate(cx,cy);c.scale(1,ry/rx);c.translate(-cx,-cy);
+  c.fillStyle=g;c.beginPath();c.arc(cx,cy,rx,0,Math.PI*2);c.fill();c.restore();
+ }
 }
 class Scene{
  constructor(map,unit){
@@ -190,11 +205,20 @@ class Scene{
   this.get=(x,y)=>this.grid[y]?.[x]??'T';
  }
  // Host ground-loop contract: the layer paints the ground under every
- // cell except the host's own tall grass ('g' — host sway, step bend
- // and boot occlusion stay with the host), the Cut trees ('t') and
- // the beach boulder ('b'), which the pack lists as host-owned
- // dynamics. Structure cells are all replaced (trim + props).
- covers(ch){return ch!=='g'&&ch!=='t'&&ch!=='b'}
+ // cell except the Cut trees ('t') and the beach boulder ('b'), which
+ // the pack lists as host-owned dynamics. Structure cells are all
+ // replaced (trim + props).
+ // Tall grass ('g') is the pack's too (party67 correction): the
+ // campsite's 24 encounter cells carry 72 supplied coastal-grass
+ // clumps (grassCell props) and the pack's motion spec assigns the
+ // grass the "boots" actor mask — so the layer covers 'g' as well
+ // and the host's stock tall-grass bed and upright blades never
+ // draw here. The chunk paints the sward under the cells, the
+ // clumps sway and bend in queue(), and Scene.boots() closes the
+ // front clump over a walker's boots. (Before party67 the layer
+ // left 'g' to the host, so the legacy bed + blades rendered
+ // underneath the custom clumps — the overlap Friday flagged.)
+ covers(ch){return ch!=='t'&&ch!=='b'}
  replaces(ch){return ch!=='t'&&ch!=='b'}
  lights(out){
   const {unit:n,step:m,left,up,ms,visible,lo,hi,top,bottom}=this.frame;
@@ -225,6 +249,45 @@ class Scene{
   p.globalCompositeOperation='source-atop';p.fillStyle='#0d2f33a6';p.fillRect(0,0,8,1.37);
   this.topSheet=cv;return cv;
  }
+ // The lean (radians) of one coastal-grass clump right now: a
+ // gentle per-clump breeze sway, plus a bend away from any actor
+ // standing in the clump's cell. Shared by queue() (the standing
+ // clumps) and boots() (the front clump over a walker's feet) so
+ // both passes always agree. Under reduced motion the host hands
+ // the layer ms=0 and the field rests, as everywhere else.
+ grassLean(prop,actors){
+  const bx=prop.box[0];
+  let lean=Math.sin((this.frame?.ms??0)*.0013+hash(prop.grassCell[0]*7+Math.round(bx*10),prop.grassCell[1]*7,733)*6.283)*.05;
+  if(actors)for(const a of actors){
+   if(Math.round(a.x)===prop.grassCell[0]&&Math.round(a.y)===prop.grassCell[1]){lean+=((bx+prop.box[2]/2)-(a.x+.5))*.22;break}
+  }
+  return lean;
+ }
+ // Boot occlusion for the pack's coastal grass (party67): the
+ // front clump of the walker's own cell redraws over the lowest
+ // band of the figure with the same lean state as the standing
+ // clumps. The host calls this instead of its stock pixel tuft
+ // whenever this layer is active — the pack motion spec's
+ // actorMask: "boots". Orb figures are never grassed over, and
+ // airborne / surfing / floating figures get none, exactly as
+ // the other layers' boots hooks rule it.
+ boots(c,ox,oy,n,who,moving,player){
+  if(who.follower==='partner'||who.follower==='remotePartner'||(who.isPlayer&&(player.devFloat||player.hopping||player.surfing)))return;
+  if(!this.pm||!this.frame)return;
+  const m=this.frame.step??n,x=Math.round(who.x),y=Math.round(who.y);
+  const front=[];
+  for(const p of this.pm.props)if(p.grassCell&&p.grassCell[0]===x&&p.grassCell[1]===y&&p.depth-y>=.9)front.push(p);
+  if(!front.length)return;
+  c.save();c.translate(ox,oy);c.scale(n,m);c.beginPath();c.rect(.01,.70,.98,.31);c.clip();
+  for(const p of front){
+   const [bx,by,bw,bh]=p.box,rx=bx+bw/2-x,ry=by+bh-y;
+   c.save();c.translate(rx,ry);c.rotate(this.grassLean(p,[who]));c.translate(-rx,-ry);
+   if(p.flipX){c.translate(bx-x+bw,by-y);c.scale(-1,1);drawF(c,p.frame,0,0,bw,bh)}
+   else drawF(c,p.frame,bx-x,by-y,bw,bh);
+   c.restore();
+  }
+  c.restore();
+ }
  // Depth-sorted placement props, shared by the town and the rooms.
  // sortY is the pack's own depth (world y); the draw origin follows
  // the host convention — bottom-centre of the anchor tile — with the
@@ -247,6 +310,15 @@ class Scene{
    if(ship&&prop.frame==='gangway')dy=Math.sin(ms*(Math.PI*2/4700))*.009;
    const paint=(g)=>{
     g.save();g.translate(0,dy);
+    if(prop.grassCell){
+     // Coastal grass (party67): the clump sways in the harbour
+     // breeze and bends away from anyone standing in its cell —
+     // the grass movement the pack's motion spec asks for, drawn
+     // with the same lean state Scene.boots() closes over a
+     // walker's feet, so the two passes never disagree.
+     const rx=lx+bw/2,ry=ty+bh;
+     g.translate(rx,ry);g.rotate(this.grassLean(prop,actors));g.translate(-rx,-ry);
+    }
     if(prop.flipX){g.translate(lx+bw,ty);g.scale(-1,1);drawF(g,prop.frame,0,0,bw,bh)}
     else drawF(g,prop.frame,lx,ty,bw,bh);
     g.restore();
