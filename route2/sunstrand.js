@@ -4,7 +4,15 @@
 'use strict';
 const here=new URL('.',document.currentScript.src);
 const enabled=new URLSearchParams(location.search).get('route2Sunstrand')!=='0';
-const api=root.Route2Sunstrand={version:'1.0',ready:false,failed:false,begin,reset,preload,
+/* Scenery-cache instrumentation (Dec 31 2026): resets, scene
+ * creations, terrain-chunk builds, cache hits/misses and targeted
+ * invalidations, read by the host's perf probe. This layer's
+ * lifecycle was already keyed on map identity (the pattern the
+ * other layers were aligned to); invalidate() gives overlay
+ * changes the same bounded path everywhere. */
+const counters={resets:0,scenes:0,builds:0,hits:0,misses:0,invalidated:0};
+const api=root.Route2Sunstrand={version:'1.0',ready:false,failed:false,begin,reset,preload,release:reset,invalidate,
+ counters:()=>({...counters,cached:active?active.cache.size:0}),
  stats:()=>active?'route2 '+active.cache.size+'/'+active.budget+' chunks '+active.misses+' builds':'host'};
 let pending,active,denied;
 const cuts={"sizes":{"apiary":[1536,1024],"grove":[1536,1024],"shore":[1536,1024],"quarry":[1536,1024],"floor":[1536,1024],"field":[1536,1024]},"frames":{"hive":["apiary",69,40,414,447],"skep":["apiary",563,49,407,437],"sun":["apiary",1041,42,456,442],"lupin":["apiary",21,535,462,458],"white":["apiary",512,634,504,328],"honey":["apiary",1081,526,389,474],"cypress":["grove",28,52,469,420],"linden":["grove",534,36,465,444],"pine":["grove",1033,46,489,429],"oat":["grove",18,572,479,369],"dune":["grove",536,586,488,349],"ledge":["grove",1024,688,506,203],"pool":["shore",18,152,470,324],"stack":["shore",556,19,432,479],"flag":["shore",1102,28,409,467],"drift":["shore",23,632,457,311],"thrift":["shore",538,620,459,334],"lily":["shore",1053,581,459,370],"fall":["quarry",5,73,507,361],"warning":["quarry",512,184,428,231],"quartz":["quarry",1037,97,461,338],"fence":["quarry",10,681,501,239],"lamp":["quarry",655,534,229,456],"board":["quarry",1106,556,351,428],"turf":["floor",9,9,494,494],"road":["floor",521,9,494,494],"sand":["floor",1033,9,494,494],"mint":["floor",9,521,494,494],"sea":["floor",521,521,494,494],"pond":["floor",1033,521,494,494],"blush":["field",10,39,490,436],"olive":["field",520,25,501,449],"bluff":["field",1031,17,494,472],"blades":["field",9,592,493,353],"poppy":["field",525,600,472,337],"bramble":["field",1030,603,487,339]}},expected=["0,10,granite,24,17","0,9,granite,24,16","39,10,mistral,1,11","39,9,mistral,1,10"],images=Object.create(null);
@@ -15,12 +23,27 @@ const hash=(x,y,s=17)=>{
  return ((h^(h>>>16))>>>0)/4294967296;
 };
 let generation=0;
+
+/* Phase 2 (WS8): async decode via createImageBitmap (off the
+ * main thread where supported), Image+decode as fallback; a
+ * failed decode still fails the preload, preserving the
+ * arrival cover's retry/fallback behaviour. */
+async function decodeSheet(url){
+ if(typeof createImageBitmap==='function'){
+  try{
+   const res=await fetch(url);
+   if(!res.ok)throw Error('HTTP '+res.status);
+   return await createImageBitmap(await res.blob());
+  }catch(_){/* fall through to the Image path */}
+ }
+ const pic=new Image();pic.src=url;await pic.decode();return pic;
+}
 function preload(){
  if(!enabled||api.failed||pending)return pending;
  const ticket=generation;
  pending=Promise.all(Object.entries(cuts.sizes).map(async([k,size])=>{
-  const pic=new Image();pic.src=new URL(k+'.webp',here).href;await pic.decode();
-  if(pic.naturalWidth!==size[0]||pic.naturalHeight!==size[1])throw Error('Invalid '+k+' sheet');
+  const pic=await decodeSheet(new URL(k+'.webp',here).href);
+  if((pic.naturalWidth??pic.width)!==size[0]||(pic.naturalHeight??pic.height)!==size[1])throw Error('Invalid '+k+' sheet');
   return [k,pic]
  })).then(pairs=>{
   if(ticket!==generation)return;
@@ -31,8 +54,19 @@ function preload(){
 }
 function clear(){if(active){active.cache.clear();active=null}denied=null}
 function reset(){
+ counters.resets++;
  clear();generation++;pending=null;api.ready=false;api.failed=false;
  for(const k of Object.keys(images))delete images[k]
+}
+/* Targeted invalidation: drop ONLY the cached chunks intersecting
+ * the given "x,y" tiles; the scene and all other chunks survive. */
+function invalidate(tiles){
+ if(!active||!tiles?.length)return;
+ for(const t of tiles){
+  const [x,y]=t.split(',').map(Number);
+  if(!Number.isFinite(x)||!Number.isFinite(y))continue;
+  if(active.cache.delete(Math.floor(x/EDGE)+128*Math.floor(y/EDGE)))counters.invalidated++;
+ }
 }
 function verify(m){
  if(m?.tiles?.length!==33||m.warps?.length!==4)return false;
@@ -50,7 +84,7 @@ function begin(frame){
  if(denied===m.tiles)return null;
  if(!active||active.grid!==m.tiles||active.unit!==frame.unit||active.warps!==m.warps){
   clear();if(!verify(m)){denied=m.tiles;console.warn('Route 2 layout differs. Keeping the host art.');return null}
-  active=new Route(m.tiles,frame.unit);active.warps=m.warps
+  active=new Route(m.tiles,frame.unit);active.warps=m.warps;counters.scenes++
  }
  active.frame=frame;return active
 }
@@ -174,7 +208,8 @@ class Route{
  replaces(ch){return props.has(ch)}
  chunk(u,v){
   const key=u+128*v,cache=this.cache;
-  if(cache.has(key)){const saved=cache.get(key);cache.delete(key);cache.set(key,saved);return saved}
+  if(cache.has(key)){counters.hits++;const saved=cache.get(key);cache.delete(key);cache.set(key,saved);return saved}
+  counters.misses++;counters.builds++;
   const cv=document.createElement('canvas'),n=this.unit,U=u*EDGE,V=v*EDGE,get=this.get;
   cv.width=cv.height=Math.round(EDGE*n);
   const p=cv.getContext('2d',{alpha:false});p.scale(cv.width/EDGE,cv.height/EDGE);p.translate(-U,-V);p.imageSmoothingEnabled=true;
