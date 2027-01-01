@@ -4,7 +4,16 @@
 'use strict';
 const here=new URL('.',document.currentScript.src);
 const enabled=new URLSearchParams(location.search).get('route1Wind')!=='0';
-const api=root.Route1Wind={version:'1.0',ready:false,failed:false,begin,reset,preload,
+/* Scenery-cache instrumentation (Dec 31 2026): resets, scene
+ * creations, terrain-chunk builds, cache hits/misses and targeted
+ * invalidations, read by the host's perf probe. A healthy session
+ * shows resets ≈ 0 after entry — reset() is disposal (map exit,
+ * zone release, failed-asset retry), never a reaction to overlay
+ * state; invalidate() below is the only overlay-driven path and it
+ * drops single chunks, not the scene. */
+const counters={resets:0,scenes:0,builds:0,hits:0,misses:0,invalidated:0};
+const api=root.Route1Wind={version:'1.0',ready:false,failed:false,begin,reset,preload,release,invalidate,
+ counters:()=>({...counters,cached:active?active.cache.size:0}),
  stats:()=>active?'route1 '+active.cache.size+'/'+active.budget+' chunks '+active.misses+' builds':'host'};
 let pending,active,denied;
 const cuts={"sizes":{"wind":[1536,1024],"rock":[1536,1024],"camp":[1536,1024],"grass":[1536,1024],"floor":[1774,887],"shore":[1536,1024]},"frames":{"oak":["wind",8,7,500,497],"ash":["wind",543,7,471,505],"pine":["wind",1029,57,500,426],"copse":["wind",10,539,494,461],"flag":["wind",522,536,499,467],"gorse":["wind",1031,606,498,374],"pillar":["rock",60,8,373,492],"cleft":["rock",595,100,335,395],"slab":["rock",1029,172,485,317],"brace":["rock",1,591,507,355],"blocks":["rock",533,654,458,293],"lip":["rock",1024,649,506,281],"sunTent":["camp",12,14,491,479],"seaTent":["camp",520,48,490,436],"hearth":["camp",1032,139,488,283],"rail":["camp",8,624,496,338],"post":["camp",582,526,371,484],"lamp":["camp",1200,523,160,487],"blades":["grass",13,211,497,291],"field":["grass",525,138,488,364],"oats":["grass",1034,107,488,397],"daisy":["grass",19,771,473,209],"shale":["grass",523,719,473,257],"clover":["grass",1055,758,458,218],"dirt":["floor",893,4,876,876],"turf":["floor",4,4,876,876],"crag":["shore",13,4,451,497],"wall":["shore",512,142,512,281],"prop":["shore",1039,4,492,490],"heather":["shore",3,591,505,391],"larch":["shore",517,518,504,492],"rye":["shore",1024,576,510,421]}}, expected=["12,0,granite,12,24","12,23,petalshade,12,1","13,0,granite,13,24","13,23,petalshade,13,1"],images=Object.create(null);
@@ -15,16 +24,60 @@ const hash=(x,y,s=17)=>{
  return ((h^(h>>>16))>>>0)/4294967296;
 };
 const clamp=x=>Math.max(0,Math.min(1,x));
+
+/* Phase 2 (WS8): async decode via createImageBitmap (off the
+ * main thread where supported), Image+decode as fallback; a
+ * failed decode still fails the preload, preserving the
+ * arrival cover's retry/fallback behaviour. */
+async function decodeSheet(url){
+ if(typeof createImageBitmap==='function'){
+  try{
+   const res=await fetch(url);
+   if(!res.ok)throw Error('HTTP '+res.status);
+   return await createImageBitmap(await res.blob());
+  }catch(_){/* fall through to the Image path */}
+ }
+ const pic=new Image();pic.src=url;await pic.decode();return pic;
+}
 function preload(){
  if(!enabled||pending)return pending;
+ cancelRelease();
  pending=Promise.all(Object.entries(cuts.sizes).map(async([k,size])=>{
-  const pic=new Image();pic.src=new URL(k+'.webp',here).href;await pic.decode();
-  if(pic.naturalWidth!==size[0]||pic.naturalHeight!==size[1])throw Error('Invalid '+k+' sheet');
+  const pic=await decodeSheet(new URL(k+'.webp',here).href);
+  if((pic.naturalWidth??pic.width)!==size[0]||(pic.naturalHeight??pic.height)!==size[1])throw Error('Invalid '+k+' sheet');
   images[k]=pic;
  })).then(()=>api.ready=true).catch(e=>{api.failed=true;console.warn('Route 1 kept the original scenery.',e)});
  return pending;
 }
-function reset(){if(active){active.cache.clear();active=null}denied=null}
+function reset(){counters.resets++;if(active){active.cache.clear();active=null}denied=null}
+/* Targeted invalidation: drop ONLY the cached chunks intersecting
+ * the given "x,y" tiles (a cut tree, an opened gate). The scene,
+ * its clump field and every other chunk survive. Chunk content is
+ * baked from the raw layout, so an invalidated chunk rebuilds
+ * pixel-identically on next use — this exists so overlay changes
+ * have a bounded, honest cost instead of a full scene reset. */
+function invalidate(tiles){
+ if(!active||!tiles?.length)return;
+ for(const t of tiles){
+  const [x,y]=t.split(',').map(Number);
+  if(!Number.isFinite(x)||!Number.isFinite(y))continue;
+  if(active.cache.delete(Math.floor(x/EDGE)+128*Math.floor(y/EDGE)))counters.invalidated++;
+ }
+}
+/* Phase 2 (WS6): deferred zone-exit release — see fernwick.js
+ * for the full note. The decoded sheets are dropped 30 s after
+ * the host reports another zone started, unless this zone is
+ * re-entered first (preload/begin cancel the timer). */
+let releaseTimer=0;
+function release(){
+ if(releaseTimer||!api.ready)return;
+ releaseTimer=setTimeout(()=>{
+  releaseTimer=0;reset();pending=null;api.ready=false;
+  for(const k of Object.keys(images))delete images[k];
+ },30000);
+}
+function cancelRelease(){if(releaseTimer){clearTimeout(releaseTimer);releaseTimer=0}}
+
 api.retry=()=>{reset();if(api.failed){pending=null;api.ready=false;api.failed=false}return preload()};
 function verify(m){
  if(m.tiles?.length!==24||m.warps?.length!==4)return false;
@@ -39,10 +92,11 @@ function begin(frame){
  const m=frame.map;
  if(!enabled||api.failed||m.id!=='route1'||m.indoor){if(active)reset();return null}
  if(!api.ready){preload();return null}
+ cancelRelease();
  if(denied===m.tiles)return null;
  if(!active||active.grid!==m.tiles||active.unit!==frame.unit){
   reset();if(!verify(m)){denied=m.tiles;console.warn('Route 1 layout differs. Keeping the host art.');return null}
-  active=new Route(m.tiles,frame.unit)
+  active=new Route(m.tiles,frame.unit);counters.scenes++
  }
  active.frame=frame;return active
 }
@@ -101,7 +155,8 @@ class Route{
  replaces(ch){return props.has(ch)}
  chunk(u,v){
   const key=u+128*v,cache=this.cache;
-  if(cache.has(key)){const saved=cache.get(key);cache.delete(key);cache.set(key,saved);return saved}
+  if(cache.has(key)){counters.hits++;const saved=cache.get(key);cache.delete(key);cache.set(key,saved);return saved}
+  counters.misses++;counters.builds++;
   const cv=document.createElement('canvas'),n=this.unit,U=u*EDGE,V=v*EDGE;
   cv.width=cv.height=EDGE*n;
   const p=cv.getContext('2d',{alpha:false});p.scale(n,n);p.translate(-U,-V);p.imageSmoothingEnabled=true;
